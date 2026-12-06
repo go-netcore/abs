@@ -1,0 +1,14 @@
+// Copyright (c) 2025 18lii. All rights reserved. Use of this
+// source code is governed by Apache-style license that can
+// be found in the LICENSE file.
+
+package features
+
+import "github.com/go-netcore/core"
+
+// IServiceProviderFeature is an IoC container used in HTTP context
+type IServiceProviderFeature interface {
+	// RequestServices get or set the Ioc container instance for
+	// HTTP context.
+	RequestServices() core.Property[core.IServiceProvider]
+}

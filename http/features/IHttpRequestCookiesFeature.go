@@ -1,0 +1,13 @@
+// Copyright (c) 2025 18lii. All rights reserved. Use of this
+// source code is governed by Apache-style license that can
+// be found in the LICENSE file.
+
+package features
+
+import "github.com/go-netcore/abs/http/cookie"
+
+// IHttpRequestCookiesFeature is cookie feature data for HTTP request.
+type IHttpRequestCookiesFeature interface {
+	// Cookies represents cookie data of request for HTTP request.
+	Cookies() cookie.IRequestCookies
+}
