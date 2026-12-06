@@ -7,8 +7,8 @@ package session
 import "github.com/go-netcore/core/threading"
 
 const (
-	CookieName	string = ".GoNetCore.Session"
-	CookiePath	string = "/"
+	CookieName string = ".GoNetCore.Session"
+	CookiePath string = "/"
 )
 
 type ISession interface {
@@ -26,5 +26,3 @@ type ISession interface {
 	GetString(string) string
 	SetString(string, string)
 }
-
-

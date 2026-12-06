@@ -13,6 +13,6 @@ type IHttpConnection interface {
 	RemoteIpAddress() core.Property[string]
 	RemotePort() core.Property[int]
 	LocalAddress() core.Property[string]
-	LocalPort()	core.Property[int]
+	LocalPort() core.Property[int]
 	ClientCertificates() core.Property[[]tls.Certificate]
 }

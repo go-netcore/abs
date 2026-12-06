@@ -8,4 +8,3 @@ type IServerError interface {
 	Code() byte
 	Error() string
 }
-

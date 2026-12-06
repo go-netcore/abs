@@ -9,7 +9,7 @@ import "github.com/go-netcore/core/threading"
 // IHttpResponseBodyFeature is feature data of HTTP response, defined
 // the basic functions required for HTTP response.
 type IHttpResponseBodyFeature interface {
-	// WriteBody write payload into the body segment of the response.
+	// WriteBody 写入响应体。响应 Start 前缓冲，Start 后直接写入底层流。
 	WriteBody(p []byte) (int, error)
 	// HasStarted indicates whether the response headers has been locked.
 	HasStarted() bool

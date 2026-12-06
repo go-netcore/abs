@@ -1,19 +1,25 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package routing provide abstractions of endpoint for HTTP routing.
+// Package routing defines endpoint-based HTTP routing contracts.
 //
-// The package defines interfaces of routing components, introducing
-// the concept of endpoints to wrap HTTP routes as independent objects
-// for easy transmission within HTTP pipelines.
+// IEndpoint wraps an HTTP request handler together with metadata. Endpoint data
+// sources expose snapshots or request-time lookup, IEndpointFeature carries the
+// selected endpoint in the HTTP context, and routing IHttpContext extends the
+// base HTTP context with endpoint access.
 //
-// # Core Object
+// Concrete route matching, parameter extraction, and endpoint execution are
+// implemented by the higher-level routing module.
 //
-// IEndpoint,
-// IEndpointDataSource,
-// IEndpointRouteBuilderBase,
-// IEndpointFeature,
-// IEndpointMetadata,
+// # Core Objects
+//
+//	IEndpoint
+//	IEndpointDataSource
+//	IEndpointDataSourceLookup
+//	IEndpointFeature
+//	IEndpointMetadata
+//	IEndpointFilter
+//	IEndpointRouteBuilderBase
+//	IHttpContext
 package routing
-// @ Create by 18lii 2023-1-12

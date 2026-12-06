@@ -25,6 +25,7 @@ func (t AddressString) GetHashCode() uint32 {
 func (t AddressString) ToString() string {
 	return string(t)
 }
+
 // IServerAddressesFeature is server listening address feature data class interface.
 type IServerAddressesFeature interface {
 	// Addresses list of Server listening.

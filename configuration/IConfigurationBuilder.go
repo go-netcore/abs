@@ -9,8 +9,13 @@ import "github.com/go-netcore/core"
 
 // IConfigurationBuilder provides methods for building configuration.
 type IConfigurationBuilder interface {
-	// Properties represents key-value pairs in configuration.
+	// Properties returns a snapshot of the user-defined builder properties.
+	// Internal properties, such as the file watcher, are not included.
 	Properties() map[string]any
+	// SetProperty sets a user-defined builder property.
+	SetProperty(key string, value any)
+	// GetProperty retrieves a user-defined builder property.
+	GetProperty(key string) (any, bool)
 	// Sources represents all configuration sources of the current builder
 	Sources() []IConfigurationSource
 	// Add configuration source to the current builder

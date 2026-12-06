@@ -1,18 +1,24 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package cookie provides abstractions and default implementations for HTTP cookies.
+// Package cookie defines HTTP cookie contracts and default implementations.
 //
-// The package defines core interfaces for HTTP cookies and provides
-// default implementation, Builder, for cookie operations.
+// IRequestCookies reads request cookies, while IResponseCookies appends and
+// deletes response cookies. Builder and Options provide reusable cookie
+// construction, including path, domain, expiration, SameSite, Secure, and
+// HttpOnly settings. Parse decodes Cookie header values.
 //
-// # Core Object
+// Response implementations remain responsible for header commit timing and
+// concurrent access to cookie state.
 //
-// ICookieBuilder,
-// IRequestCookies,
-// IResponseCookies,
-// Builder,
-// Options
+// # Core Objects
+//
+//	ICookieBuilder
+//	IRequestCookies
+//	IResponseCookies
+//	Builder
+//	Options
+//	SameSiteMode
+//	SecurePolicy
 package cookie
-// @ Create by 18lii 2025-3-1

@@ -1,34 +1,38 @@
-# Abstract definition of HTTP components
+# HTTP Abstractions
 
-[![GoDoc](https://godoc.org/github.com/go-netcore?status.svg)](https://pkg.go.dev/github.com/go-netcore/abs@v1.0.0/http)
+<div align="left">
 
-此包定义了用于处理HTTP消息的管道组件的标准抽象。
+[中文](README.md) | English
 
-```text
-http/                 # abstract components related to HTTP1.1
-  ├── cookie/            # abstraction and implementation of HTTP cookies
-  ├── features/          # abstract definitions of HTTP message feature data
-  ├── form/              # abstract definitions of HTTP the form data
-  ├── header/            # HTTP1.1 header implements in RFC 2616 and RFC 822.3
-  ├── lex/               # char constants and validation related to HTTP headers
-  ├── methods/           # constants and validation related to HTTP methods
-  ├── session/           # session abstractions of HTTP1.1
-  └── status/            # constants related HTTP status code
-```
-### 文档
-* [API Reference](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http)
-* [Guide](http://doc.go-netcore.net/en/abs/http)
+</div>
 
-### 管道构建器
+`http` defines contracts for the framework HTTP pipeline, requests, responses, connections, middleware, and request-scoped features. Implementation modules bind ports, parse messages, execute the pipeline, and manage connection lifetimes.
 
-### 管道上下文
+## Pipeline
 
-### HTTP消息的特征数据结构
+- `IApplicationBuilder` builds middleware pipelines with `Use`, `UseAsync`, `UseMiddleware`, `Map`, `MapWhen`, and `Run`.
+- `RequestHandler` represents a pipeline endpoint or processing step.
+- `IMiddleware` represents an object middleware that can be created by the dependency injection container.
+- `IHttpContext` combines request, response, connection, session, features, user identity, and request-scoped `Items`.
 
-### Session与Cookie
+## HTTP Messages
 
-### HTTP相关常量定义
+- `IHttpRequest` exposes URL, method, protocol, headers, cookies, query string, form data, and the request body.
+- `IHttpResponse` exposes status code, headers, cookies, content type, body writing, and start/completion events.
+- `IHttpConnection` describes the underlying connection.
+- `IHttpContextFactory` creates contexts and `IHttpApplication` represents an executable HTTP application.
 
-### [IHttpContext](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http#IHttpContext)
+## Subpackages
 
-### [IApplicationBuilder](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http#IApplicationBuilder)
+- [cookie](cookie/README_EN.md): cookie parsing, building, and response writing.
+- [features](features/README_EN.md): request-scoped feature data.
+- [form](form/README_EN.md): query string and form values.
+- [header](header/README_EN.md): header names, accessors, and the default implementation.
+- [lex](lex/README_EN.md): token and host-token validation.
+- [methods](methods/README_EN.md): HTTP method constants and helpers.
+- [session](session/README_EN.md): session contracts.
+- [status](status/README_EN.md): status codes and descriptions.
+
+The abstraction layer does not guarantee concurrency safety, connection reuse, or disposal for a concrete implementation. Implementations must define and honor those behaviors.
+
+[API Reference](https://pkg.go.dev/github.com/go-netcore/abs/http)

@@ -6,9 +6,13 @@ package form
 
 type IFormValues interface {
 	Parse() error
+	LastError() error
 	Count() int
 	ContainsKey(key string) bool
+	// TryGet returns a snapshot of the values associated with key.
 	TryGet(key string) ([]string, bool)
 	Encode() string
 	Files() (IFormFileValues, error)
+	// RemoveAll releases temporary storage owned by parsed multipart data.
+	RemoveAll() error
 }

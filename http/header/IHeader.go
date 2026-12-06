@@ -11,6 +11,7 @@ import (
 	"net/textproto"
 	"strconv"
 	"strings"
+	"sync"
 )
 import (
 	"github.com/go-netcore/abs/http/lex"
@@ -136,60 +137,113 @@ type IHeader interface {
 	XXSSProtection() core.Property[[]string]
 }
 
-// DefaultHeader is the default implementation of HTTP header based
-// on built-in type 'map'.
-type DefaultHeader map[string][]string
+// DefaultHeader is the default, concurrency-safe implementation of HTTP
+// headers. It must be used through a pointer. The zero value is ready for use.
+type DefaultHeader struct {
+	_locker sync.RWMutex
+	_store  map[string][]string
+}
 
-func (t DefaultHeader) Ctor() {}
+// NewDefaultHeader creates an initialized HTTP header collection.
+func NewDefaultHeader() *DefaultHeader {
+	return &DefaultHeader{_store: make(map[string][]string)}
+}
 
-// Store get or set  header dictionary.
-func (t DefaultHeader) Store() core.Property[map[string][]string] {
+func (t *DefaultHeader) Ctor() {
+	t._locker.Lock()
+	t._store = make(map[string][]string)
+	t._locker.Unlock()
+}
+
+var _ IHeader = (*DefaultHeader)(nil)
+
+func cloneHeaderValues(values []string) []string {
+	if values == nil {
+		return nil
+	}
+	return append([]string(nil), values...)
+}
+
+func cloneHeaderStore(store map[string][]string) map[string][]string {
+	result := make(map[string][]string, len(store))
+	for key, values := range store {
+		result[key] = cloneHeaderValues(values)
+	}
+	return result
+}
+
+// Store gets a detached snapshot of the header dictionary or replaces the
+// complete dictionary. Mutating the returned map does not affect the header.
+func (t *DefaultHeader) Store() core.Property[map[string][]string] {
 	return core.PropertyFactory(func() map[string][]string {
-		return t
+		t._locker.RLock()
+		defer t._locker.RUnlock()
+		return cloneHeaderStore(t._store)
 	}, func(m map[string][]string) {
-		for k, v := range m {
-			t[k] = v
-		}
+		replacement := cloneHeaderStore(m)
+		t._locker.Lock()
+		t._store = replacement
+		t._locker.Unlock()
 	})
 }
-// Add the header value by the specified key. If the key
-// already exists, append the value to the value array of
-// the specified key.
-func (t DefaultHeader) Add(key string, value string) {
-	if _, ok := t[key]; ok {
-		t[key] = append(t[key], value)
-	} else {
-		t[key] = []string{ value }
+
+// Add appends the value to the header with the specified key.
+func (t *DefaultHeader) Add(key string, value string) {
+	t._locker.Lock()
+	if t._store == nil {
+		t._store = make(map[string][]string)
 	}
+	t._store[key] = append(t._store[key], value)
+	t._locker.Unlock()
 }
-// Set the header value by the specified key. If the key
-// already exists, overwrite it.
-func (t DefaultHeader) Set(key string, value string) {
-	t[key] = []string{ value }
+
+// Set overwrites the header with the specified key.
+func (t *DefaultHeader) Set(key string, value string) {
+	t.SetValues(key, []string{value})
 }
-// Get the value with index 0 from the header value array
-// by the specified key.
-func (t DefaultHeader) Get(key string) string {
-	if r, ok := t[key]; ok && len(r) > 0 {
-		return r[0]
+
+// SetValues overwrites the header values with the specified key.
+func (t *DefaultHeader) SetValues(key string, values []string) {
+	t._locker.Lock()
+	if t._store == nil {
+		t._store = make(map[string][]string)
+	}
+	t._store[key] = cloneHeaderValues(values)
+	t._locker.Unlock()
+}
+
+// Get returns the first value of the header with the specified key.
+func (t *DefaultHeader) Get(key string) string {
+	t._locker.RLock()
+	defer t._locker.RUnlock()
+	if values := t._store[key]; len(values) > 0 {
+		return values[0]
 	}
 	return ""
 }
-// Values represents header value array of the specified key.
-func (t DefaultHeader) Values(key string) []string {
-	return t[key]
-}
-// Del header value array by the specified key.
-func (t DefaultHeader) Del(key string) {
-	delete(t, key)
+
+// Values returns a detached copy of the header values with the specified key.
+func (t *DefaultHeader) Values(key string) []string {
+	t._locker.RLock()
+	defer t._locker.RUnlock()
+	return cloneHeaderValues(t._store[key])
 }
 
-func (t DefaultHeader) ContainsKey(key string) bool {
-	_, ok := t[key]
+// Del removes the header with the specified key.
+func (t *DefaultHeader) Del(key string) {
+	t._locker.Lock()
+	delete(t._store, key)
+	t._locker.Unlock()
+}
+
+func (t *DefaultHeader) ContainsKey(key string) bool {
+	t._locker.RLock()
+	_, ok := t._store[key]
+	t._locker.RUnlock()
 	return ok
 }
 
-func (t DefaultHeader) ContainsValue(name string, value string) bool {
+func (t *DefaultHeader) ContainsValue(name string, value string) bool {
 headers:
 	for _, s := range t.Values(name) {
 		for {
@@ -214,7 +268,8 @@ headers:
 	}
 	return false
 }
-func (t DefaultHeader) ParseWebSocketExtensions() []map[string]string {
+
+func (t *DefaultHeader) ParseWebSocketExtensions() []map[string]string {
 	// From RFC 6455:
 	r := make([]map[string]string, 0)
 headers:
@@ -240,7 +295,7 @@ headers:
 				source = source.SkipSpace()
 				var v generic.StringValue
 				if strings.HasPrefix(string(source), "=") {
-					v, source = source[1:] .NextTokenOrQuoted()
+					v, source = source[1:].NextTokenOrQuoted()
 					source = source.SkipSpace()
 				}
 				if source != "" && source[0] != ',' && source[0] != ';' {
@@ -260,16 +315,18 @@ headers:
 	}
 	return r
 }
+
 var newline = strings.NewReplacer("\n", " ", "\r", " ")
+
 // ToString output wire format string.
-func (t DefaultHeader) ToString(exclude map[string]bool) (string, error) {
+func (t *DefaultHeader) ToString(exclude map[string]bool) (string, error) {
 	sb := strings.Builder{}
 	var err error
-	for k, vs := range t {
+	for k, vs := range t.Store().Get() {
 		if ex, ok := exclude[k]; ok && ex {
 			continue
 		}
-		//跳过不合法的header key
+		// Skip invalid header keys.
 		if !lex.IsToken(k) {
 			continue
 		}
@@ -284,676 +341,281 @@ func (t DefaultHeader) ToString(exclude map[string]bool) (string, error) {
 	return sb.String(), err
 }
 
+func (t *DefaultHeader) stringProperty(key string) core.Property[[]string] {
+	return core.PropertyFactory(func() []string {
+		return t.parse(key)
+	}, func(values []string) {
+		t.SetValues(key, values)
+	})
+}
 
+func (t *DefaultHeader) valuesProperty(key string) core.Property[[]string] {
+	return core.PropertyFactory(func() []string {
+		return t.Values(key)
+	}, func(values []string) {
+		t.SetValues(key, values)
+	})
+}
 
-func (t DefaultHeader) Accept() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Accept)
-	}, func(v []string) {
-		t[Accept] = v
-	})
-}
-func (t DefaultHeader) AcceptCharset() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AcceptCharset)
-	}, func(v []string) {
-		t[AcceptCharset] = v
-	})
-}
-func (t DefaultHeader) AcceptEncoding() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AcceptEncoding)
-	}, func(v []string) {
-		t[AcceptEncoding] = v
-	})
-}
-func (t DefaultHeader) AcceptLanguage() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AcceptLanguage)
-	}, func(v []string) {
-		t[AcceptLanguage] = v
-	})
-}
-func (t DefaultHeader) AcceptRanges() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AcceptRanges)
-	}, func(v []string) {
-		t[AcceptRanges] = v
-	})
-}
-func (t DefaultHeader) AccessControlAllowCredentials() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlAllowCredentials)
-	}, func(v []string) {
-		t[AccessControlAllowCredentials] = v
-	})
-}
-func (t DefaultHeader) AccessControlAllowHeaders() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlAllowHeaders)
-	}, func(v []string) {
-		t[AccessControlAllowHeaders] = v
-	})
-}
-func (t DefaultHeader) AccessControlAllowMethods() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlAllowMethods)
-	}, func(v []string) {
-		t[AccessControlAllowMethods] = v
-	})
-}
-func (t DefaultHeader) AccessControlAllowOrigin() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlAllowOrigin)
-	}, func(v []string) {
-		t[AccessControlAllowOrigin] = v
-	})
-}
-func (t DefaultHeader) AccessControlExposeHeaders() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlExposeHeaders)
-	}, func(v []string) {
-		t[AccessControlExposeHeaders] = v
-	})
-}
-func (t DefaultHeader) AccessControlMaxAge() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlMaxAge)
-	}, func(v []string) {
-		t[AccessControlMaxAge] = v
-	})
-}
-func (t DefaultHeader) AccessControlRequestHeaders() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlRequestHeaders)
-	}, func(v []string) {
-		t[AccessControlRequestHeaders] = v
-	})
-}
-func (t DefaultHeader) AccessControlRequestMethod() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AccessControlRequestMethod)
-	}, func(v []string) {
-		t[AccessControlRequestMethod] = v
-	})
-}
-func (t DefaultHeader) Age() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Age)
-	}, func(v []string) {
-		t[Age] = v
-	})
-}
-func (t DefaultHeader) Allow() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Allow)
-	}, func(v []string) {
-		t[Allow] = v
-	})
-}
-func (t DefaultHeader) AltSvc() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(AltSvc)
-	}, func(v []string) {
-		t[AltSvc] = v
-	})
-}
-func (t DefaultHeader) Authorization() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Authorization)
-	}, func(v []string) {
-		t[Authorization] = v
-	})
-}
-func (t DefaultHeader) Baggage() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Baggage)
-	}, func(v []string) {
-		t[Baggage] = v
-	})
-}
-func (t DefaultHeader) CacheControl() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(CacheControl)
-	}, func(v []string) {
-		t[CacheControl] = v
-	})
-}
-func (t DefaultHeader) Connection() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Connection)
-	}, func(v []string) {
-		t[Connection] = v
-	})
-}
-func (t DefaultHeader) ContentDisposition() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentDisposition)
-	}, func(v []string) {
-		t[ContentDisposition] = v
-	})
-}
-func (t DefaultHeader) ContentEncoding() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentEncoding)
-	}, func(v []string) {
-		t[ContentEncoding] = v
-	})
-}
-func (t DefaultHeader) ContentLanguage() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentLanguage)
-	}, func(v []string) {
-		t[ContentLanguage] = v
-	})
-}
-func (t DefaultHeader) ContentLength() int64 {
-	cls := t[ContentLength]
-	if len(cls) > 1 {
-		// 根据RFC 7230 第3.3.2节, 防止多个Content-Length标头的值不同
-		l := textproto.TrimString(cls[0])
-		for _, rest := range cls[1:] {
-			if l != textproto.TrimString(rest) {
+// ContentLength validates repeated Content-Length fields and returns the value.
+func (t *DefaultHeader) ContentLength() int64 {
+	t._locker.Lock()
+	defer t._locker.Unlock()
+	values := t._store[ContentLength]
+	if len(values) > 1 {
+		// RFC 7230 3.3.2: repeated Content-Length values must be identical.
+		first := textproto.TrimString(values[0])
+		for _, value := range values[1:] {
+			if first != textproto.TrimString(value) {
 				return 0
 			}
 		}
-		t.Del(ContentLength)
-		t.Set(ContentLength, l)
-		cls = t[ContentLength]
+		values = []string{first}
+		t._store[ContentLength] = values
 	}
-	r := int64(0)
-	if n, err := strconv.ParseInt(t.Get(ContentLength), 10,63); err == nil {
-		r = int64(n)
+	if len(values) == 0 {
+		return 0
 	}
-	return r
+	length, err := strconv.ParseInt(values[0], 10, 63)
+	if err != nil {
+		return 0
+	}
+	return length
 }
-func (t DefaultHeader) ContentLocation() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentLocation)
-	}, func(v []string) {
-		t[ContentLocation] = v
-	})
+
+func (t *DefaultHeader) Accept() core.Property[[]string] { return t.stringProperty(Accept) }
+func (t *DefaultHeader) AcceptCharset() core.Property[[]string] {
+	return t.stringProperty(AcceptCharset)
 }
-func (t DefaultHeader) ContentMD5() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentMD5)
-	}, func(v []string) {
-		t[ContentMD5] = v
-	})
+func (t *DefaultHeader) AcceptEncoding() core.Property[[]string] {
+	return t.stringProperty(AcceptEncoding)
 }
-func (t DefaultHeader) ContentRange() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentRange)
-	}, func(v []string) {
-		t[ContentRange] = v
-	})
+func (t *DefaultHeader) AcceptLanguage() core.Property[[]string] {
+	return t.stringProperty(AcceptLanguage)
 }
-func (t DefaultHeader) ContentSecurityPolicy() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentSecurityPolicy)
-	}, func(v []string) {
-		t[ContentSecurityPolicy] = v
-	})
+func (t *DefaultHeader) AcceptRanges() core.Property[[]string] {
+	return t.stringProperty(AcceptRanges)
 }
-func (t DefaultHeader) ContentSecurityPolicyReportOnly() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentSecurityPolicyReportOnly)
-	}, func(v []string) {
-		t[ContentSecurityPolicyReportOnly] = v
-	})
+func (t *DefaultHeader) AccessControlAllowCredentials() core.Property[[]string] {
+	return t.stringProperty(AccessControlAllowCredentials)
 }
-func (t DefaultHeader) ContentType() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ContentType)
-	}, func(v []string) {
-		t[ContentType] = v
-	})
+func (t *DefaultHeader) AccessControlAllowHeaders() core.Property[[]string] {
+	return t.stringProperty(AccessControlAllowHeaders)
 }
-func (t DefaultHeader) CorrelationContext() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(CorrelationContext)
-	}, func(v []string) {
-		t[CorrelationContext] = v
-	})
+func (t *DefaultHeader) AccessControlAllowMethods() core.Property[[]string] {
+	return t.stringProperty(AccessControlAllowMethods)
 }
-func (t DefaultHeader) Cookie() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Cookie)
-	}, func(v []string) {
-		t[Cookie] = v
-	})
+func (t *DefaultHeader) AccessControlAllowOrigin() core.Property[[]string] {
+	return t.stringProperty(AccessControlAllowOrigin)
 }
-func (t DefaultHeader) Date() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Date)
-	}, func(v []string) {
-		t[Date] = v
-	})
+func (t *DefaultHeader) AccessControlExposeHeaders() core.Property[[]string] {
+	return t.stringProperty(AccessControlExposeHeaders)
 }
-func (t DefaultHeader) ETag() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ETag)
-	}, func(v []string) {
-		t[ETag] = v
-	})
+func (t *DefaultHeader) AccessControlMaxAge() core.Property[[]string] {
+	return t.stringProperty(AccessControlMaxAge)
 }
-func (t DefaultHeader) Expires() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Expires)
-	}, func(v []string) {
-		t[Expires] = v
-	})
+func (t *DefaultHeader) AccessControlRequestHeaders() core.Property[[]string] {
+	return t.stringProperty(AccessControlRequestHeaders)
 }
-func (t DefaultHeader) Expect() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Expect)
-	}, func(v []string) {
-		t[Expect] = v
-	})
+func (t *DefaultHeader) AccessControlRequestMethod() core.Property[[]string] {
+	return t.stringProperty(AccessControlRequestMethod)
 }
-func (t DefaultHeader) From() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(From)
-	}, func(v []string) {
-		t[From] = v
-	})
+func (t *DefaultHeader) Age() core.Property[[]string]    { return t.stringProperty(Age) }
+func (t *DefaultHeader) Allow() core.Property[[]string]  { return t.stringProperty(Allow) }
+func (t *DefaultHeader) AltSvc() core.Property[[]string] { return t.stringProperty(AltSvc) }
+func (t *DefaultHeader) Authorization() core.Property[[]string] {
+	return t.stringProperty(Authorization)
 }
-func (t DefaultHeader) GrpcAcceptEncoding() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(GrpcAcceptEncoding)
-	}, func(v []string) {
-		t[GrpcAcceptEncoding] = v
-	})
+func (t *DefaultHeader) Baggage() core.Property[[]string] { return t.stringProperty(Baggage) }
+func (t *DefaultHeader) CacheControl() core.Property[[]string] {
+	return t.stringProperty(CacheControl)
 }
-func (t DefaultHeader) GrpcEncoding() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(GrpcEncoding)
-	}, func(v []string) {
-		t[GrpcEncoding] = v
-	})
+func (t *DefaultHeader) Connection() core.Property[[]string] { return t.stringProperty(Connection) }
+func (t *DefaultHeader) ContentDisposition() core.Property[[]string] {
+	return t.stringProperty(ContentDisposition)
 }
-func (t DefaultHeader) GrpcMessage() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(GrpcMessage)
-	}, func(v []string) {
-		t[GrpcMessage] = v
-	})
+func (t *DefaultHeader) ContentEncoding() core.Property[[]string] {
+	return t.stringProperty(ContentEncoding)
 }
-func (t DefaultHeader) GrpcStatus() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(GrpcStatus)
-	}, func(v []string) {
-		t[GrpcStatus] = v
-	})
+func (t *DefaultHeader) ContentLanguage() core.Property[[]string] {
+	return t.stringProperty(ContentLanguage)
 }
-func (t DefaultHeader) GrpcTimeout() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(GrpcTimeout)
-	}, func(v []string) {
-		t[GrpcTimeout] = v
-	})
+func (t *DefaultHeader) ContentLocation() core.Property[[]string] {
+	return t.stringProperty(ContentLocation)
 }
-func (t DefaultHeader) Host() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Host)
-	}, func(v []string) {
-		t[Host] = v
-	})
+func (t *DefaultHeader) ContentMD5() core.Property[[]string] { return t.stringProperty(ContentMD5) }
+func (t *DefaultHeader) ContentRange() core.Property[[]string] {
+	return t.stringProperty(ContentRange)
 }
-func (t DefaultHeader) KeepAlive() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(KeepAlive)
-	}, func(v []string) {
-		t[KeepAlive] = v
-	})
+func (t *DefaultHeader) ContentSecurityPolicy() core.Property[[]string] {
+	return t.stringProperty(ContentSecurityPolicy)
 }
-func (t DefaultHeader) IfMatch() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(IfMatch)
-	}, func(v []string) {
-		t[IfMatch] = v
-	})
+func (t *DefaultHeader) ContentSecurityPolicyReportOnly() core.Property[[]string] {
+	return t.stringProperty(ContentSecurityPolicyReportOnly)
 }
-func (t DefaultHeader) IfModifiedSince() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(IfModifiedSince)
-	}, func(v []string) {
-		t[IfModifiedSince] = v
-	})
+func (t *DefaultHeader) ContentType() core.Property[[]string] { return t.stringProperty(ContentType) }
+func (t *DefaultHeader) CorrelationContext() core.Property[[]string] {
+	return t.stringProperty(CorrelationContext)
 }
-func (t DefaultHeader) IfNoneMatch() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(IfNoneMatch)
-	}, func(v []string) {
-		t[IfNoneMatch] = v
-	})
+func (t *DefaultHeader) Cookie() core.Property[[]string]  { return t.stringProperty(Cookie) }
+func (t *DefaultHeader) Date() core.Property[[]string]    { return t.stringProperty(Date) }
+func (t *DefaultHeader) ETag() core.Property[[]string]    { return t.stringProperty(ETag) }
+func (t *DefaultHeader) Expires() core.Property[[]string] { return t.stringProperty(Expires) }
+func (t *DefaultHeader) Expect() core.Property[[]string]  { return t.stringProperty(Expect) }
+func (t *DefaultHeader) From() core.Property[[]string]    { return t.stringProperty(From) }
+func (t *DefaultHeader) GrpcAcceptEncoding() core.Property[[]string] {
+	return t.stringProperty(GrpcAcceptEncoding)
 }
-func (t DefaultHeader) IfRange() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(IfRange)
-	}, func(v []string) {
-		t[IfRange] = v
-	})
+func (t *DefaultHeader) GrpcEncoding() core.Property[[]string] {
+	return t.stringProperty(GrpcEncoding)
 }
-func (t DefaultHeader) IfUnmodifiedSince() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(IfUnmodifiedSince)
-	}, func(v []string) {
-		t[IfUnmodifiedSince] = v
-	})
+func (t *DefaultHeader) GrpcMessage() core.Property[[]string] {
+	return t.stringProperty(GrpcMessage)
 }
-func (t DefaultHeader) LastModified() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(LastModified)
-	}, func(v []string) {
-		t[LastModified] = v
-	})
+func (t *DefaultHeader) GrpcStatus() core.Property[[]string] {
+	return t.stringProperty(GrpcStatus)
 }
-func (t DefaultHeader) Link() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Link)
-	}, func(v []string) {
-		t[Link] = v
-	})
+func (t *DefaultHeader) GrpcTimeout() core.Property[[]string] {
+	return t.stringProperty(GrpcTimeout)
 }
-func (t DefaultHeader) Location() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Location)
-	}, func(v []string) {
-		t[Location] = v
-	})
+func (t *DefaultHeader) Host() core.Property[[]string]      { return t.stringProperty(Host) }
+func (t *DefaultHeader) KeepAlive() core.Property[[]string] { return t.stringProperty(KeepAlive) }
+func (t *DefaultHeader) IfMatch() core.Property[[]string]   { return t.stringProperty(IfMatch) }
+func (t *DefaultHeader) IfModifiedSince() core.Property[[]string] {
+	return t.stringProperty(IfModifiedSince)
 }
-func (t DefaultHeader) MaxForwards() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(MaxForwards)
-	}, func(v []string) {
-		t[MaxForwards] = v
-	})
+func (t *DefaultHeader) IfNoneMatch() core.Property[[]string] {
+	return t.stringProperty(IfNoneMatch)
 }
-func (t DefaultHeader) Origin() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Origin)
-	}, func(v []string) {
-		t[Origin] = v
-	})
+func (t *DefaultHeader) IfRange() core.Property[[]string] { return t.stringProperty(IfRange) }
+func (t *DefaultHeader) IfUnmodifiedSince() core.Property[[]string] {
+	return t.stringProperty(IfUnmodifiedSince)
 }
-func (t DefaultHeader) Pragma() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Pragma)
-	}, func(v []string) {
-		t[Pragma] = v
-	})
+func (t *DefaultHeader) LastModified() core.Property[[]string] {
+	return t.stringProperty(LastModified)
 }
-func (t DefaultHeader) ProxyAuthenticate() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ProxyAuthenticate)
-	}, func(v []string) {
-		t[ProxyAuthenticate] = v
-	})
+func (t *DefaultHeader) Link() core.Property[[]string]     { return t.stringProperty(Link) }
+func (t *DefaultHeader) Location() core.Property[[]string] { return t.stringProperty(Location) }
+func (t *DefaultHeader) MaxForwards() core.Property[[]string] {
+	return t.stringProperty(MaxForwards)
 }
-func (t DefaultHeader) ProxyAuthorization() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ProxyAuthorization)
-	}, func(v []string) {
-		t[ProxyAuthorization] = v
-	})
+func (t *DefaultHeader) Origin() core.Property[[]string] { return t.stringProperty(Origin) }
+func (t *DefaultHeader) Pragma() core.Property[[]string] { return t.stringProperty(Pragma) }
+func (t *DefaultHeader) ProxyAuthenticate() core.Property[[]string] {
+	return t.stringProperty(ProxyAuthenticate)
 }
-func (t DefaultHeader) ProxyConnection() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(ProxyConnection)
-	}, func(v []string) {
-		t[ProxyConnection] = v
-	})
+func (t *DefaultHeader) ProxyAuthorization() core.Property[[]string] {
+	return t.stringProperty(ProxyAuthorization)
 }
-func (t DefaultHeader) Range() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Range)
-	}, func(v []string) {
-		t[Range] = v
-	})
+func (t *DefaultHeader) ProxyConnection() core.Property[[]string] {
+	return t.stringProperty(ProxyConnection)
 }
-func (t DefaultHeader) Referer() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Referer)
-	}, func(v []string) {
-		t[Referer] = v
-	})
+func (t *DefaultHeader) Range() core.Property[[]string]   { return t.stringProperty(Range) }
+func (t *DefaultHeader) Referer() core.Property[[]string] { return t.stringProperty(Referer) }
+func (t *DefaultHeader) RetryAfter() core.Property[[]string] {
+	return t.stringProperty(RetryAfter)
 }
-func (t DefaultHeader) RetryAfter() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(RetryAfter)
-	}, func(v []string) {
-		t[RetryAfter] = v
-	})
+func (t *DefaultHeader) RequestId() core.Property[[]string] { return t.stringProperty(RequestId) }
+func (t *DefaultHeader) SecWebSocketAccept() core.Property[[]string] {
+	return t.stringProperty(SecWebSocketAccept)
 }
-func (t DefaultHeader) RequestId() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(RequestId)
-	}, func(v []string) {
-		t[RequestId] = v
-	})
+func (t *DefaultHeader) SecWebSocketKey() core.Property[[]string] {
+	return t.stringProperty(SecWebSocketKey)
 }
-func (t DefaultHeader) SecWebSocketAccept() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(SecWebSocketAccept)
-	}, func(v []string) {
-		t[SecWebSocketAccept] = v
-	})
+func (t *DefaultHeader) SecWebSocketProtocol() core.Property[[]string] {
+	return t.stringProperty(SecWebSocketProtocol)
 }
-func (t DefaultHeader) SecWebSocketKey() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(SecWebSocketKey)
-	}, func(v []string) {
-		t[SecWebSocketKey] = v
-	})
+func (t *DefaultHeader) SecWebSocketVersion() core.Property[[]string] {
+	return t.stringProperty(SecWebSocketVersion)
 }
-func (t DefaultHeader) SecWebSocketProtocol() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(SecWebSocketProtocol)
-	}, func(v []string) {
-		t[SecWebSocketProtocol] = v
-	})
+func (t *DefaultHeader) SecWebSocketExtensions() core.Property[[]string] {
+	return t.stringProperty(SecWebSocketExtensions)
 }
-func (t DefaultHeader) SecWebSocketVersion() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(SecWebSocketVersion)
-	}, func(v []string) {
-		t[SecWebSocketVersion] = v
-	})
+func (t *DefaultHeader) Server() core.Property[[]string]    { return t.stringProperty(Server) }
+func (t *DefaultHeader) SetCookie() core.Property[[]string] { return t.stringProperty(SetCookie) }
+func (t *DefaultHeader) StrictTransportSecurity() core.Property[[]string] {
+	return t.stringProperty(StrictTransportSecurity)
 }
-func (t DefaultHeader) SecWebSocketExtensions() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t[SecWebSocketExtensions]
-	}, func(v []string) {
-		t[SecWebSocketExtensions] = v
-	})
+func (t *DefaultHeader) TE() core.Property[[]string] { return t.valuesProperty(TE) }
+func (t *DefaultHeader) TransferEncoding() core.Property[[]string] {
+	return t.stringProperty(TransferEncoding)
 }
-func (t DefaultHeader) Server() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Server)
-	}, func(v []string) {
-		t[Server] = v
-	})
+func (t *DefaultHeader) Translate() core.Property[[]string] { return t.stringProperty(Translate) }
+func (t *DefaultHeader) TraceParent() core.Property[[]string] {
+	return t.stringProperty(TraceParent)
 }
-func (t DefaultHeader) SetCookie() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(SetCookie)
-	}, func(v []string) {
-		t[SetCookie] = v
-	})
+func (t *DefaultHeader) TraceState() core.Property[[]string] { return t.stringProperty(TraceState) }
+func (t *DefaultHeader) Upgrade() core.Property[[]string]    { return t.stringProperty(Upgrade) }
+func (t *DefaultHeader) UpgradeInsecureRequests() core.Property[[]string] {
+	return t.stringProperty(UpgradeInsecureRequests)
 }
-func (t DefaultHeader) StrictTransportSecurity() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(StrictTransportSecurity)
-	}, func(v []string) {
-		t[StrictTransportSecurity] = v
-	})
+func (t *DefaultHeader) UserAgent() core.Property[[]string] { return t.stringProperty(UserAgent) }
+func (t *DefaultHeader) Vary() core.Property[[]string]      { return t.stringProperty(Vary) }
+func (t *DefaultHeader) Via() core.Property[[]string]       { return t.stringProperty(Via) }
+func (t *DefaultHeader) Warning() core.Property[[]string]   { return t.stringProperty(Warning) }
+func (t *DefaultHeader) WebSocketSubProtocols() core.Property[[]string] {
+	return t.stringProperty(WebSocketSubProtocols)
 }
-func (t DefaultHeader) TE() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t[TE]
-	}, func(v []string) {
-		t[TE] = v
-	})
+func (t *DefaultHeader) WWWAuthenticate() core.Property[[]string] {
+	return t.stringProperty(WWWAuthenticate)
 }
+func (t *DefaultHeader) XContentTypeOptions() core.Property[[]string] {
+	return t.stringProperty(XContentTypeOptions)
+}
+func (t *DefaultHeader) XFrameOptions() core.Property[[]string] {
+	return t.stringProperty(XFrameOptions)
+}
+func (t *DefaultHeader) XPoweredBy() core.Property[[]string] {
+	return t.stringProperty(XPoweredBy)
+}
+func (t *DefaultHeader) XRequestedWith() core.Property[[]string] {
+	return t.stringProperty(XRequestedWith)
+}
+func (t *DefaultHeader) XUACompatible() core.Property[[]string] {
+	return t.stringProperty(XUACompatible)
+}
+func (t *DefaultHeader) XXSSProtection() core.Property[[]string] {
+	return t.stringProperty(XXSSProtection)
+}
+
 var crlf = "\r\n"
-func (t DefaultHeader) Trailer() core.Property[IHeader] {
+
+func (t *DefaultHeader) Trailer() core.Property[IHeader] {
 	return core.PropertyFactory(func() IHeader {
-		r := &DefaultHeader{}
+		result := NewDefaultHeader()
 		trailers := t.Values(Trailer)
 		if len(trailers) == 0 {
-			return r
+			return result
 		}
-		h, err := textproto.NewReader(bufio.NewReader(bytes.NewBuffer([]byte(strings.Join(trailers, crlf) + crlf)))).ReadMIMEHeader()
+		parsed, err := textproto.NewReader(bufio.NewReader(bytes.NewBuffer([]byte(strings.Join(trailers, crlf) + crlf)))).ReadMIMEHeader()
 		if err != nil && err != io.EOF {
-			return r
+			return result
 		}
-		r.Store().Set(h)
-		return r
-	}, func(v IHeader) {
-		s := v.Store().Get()
-		r := make([]string, 0)
-		for k, val := range s {
-			r = append(r, k + ":" + strings.Join(val, ";"))
+		result.Store().Set(parsed)
+		return result
+	}, func(value IHeader) {
+		if value == nil {
+			t.Del(Trailer)
+			return
 		}
-		t.Store().Get()[Trailer] = r
-	})
-}
-func (t DefaultHeader) TransferEncoding() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(TransferEncoding)
-	}, func(v []string) {
-		t[TransferEncoding] = v
-	})
-}
-func (t DefaultHeader) Translate() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Translate)
-	}, func(v []string) {
-		t[Translate] = v
-	})
-}
-func (t DefaultHeader) TraceParent() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(TraceParent)
-	}, func(v []string) {
-		t[TraceParent] = v
-	})
-}
-func (t DefaultHeader) TraceState() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(TraceState)
-	}, func(v []string) {
-		t[TraceState] = v
-	})
-}
-func (t DefaultHeader) Upgrade() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Upgrade)
-	}, func(v []string) {
-		t[Upgrade] = v
-	})
-}
-func (t DefaultHeader) UpgradeInsecureRequests() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(UpgradeInsecureRequests)
-	}, func(v []string) {
-		t[UpgradeInsecureRequests] = v
-	})
-}
-func (t DefaultHeader) UserAgent() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(UserAgent)
-	}, func(v []string) {
-		t[UserAgent] = v
-	})
-}
-func (t DefaultHeader) Vary() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Vary)
-	}, func(v []string) {
-		t[Vary] = v
-	})
-}
-func (t DefaultHeader) Via() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Via)
-	}, func(v []string) {
-		t[Via] = v
-	})
-}
-func (t DefaultHeader) Warning() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(Warning)
-	}, func(v []string) {
-		t[Warning] = v
-	})
-}
-func (t DefaultHeader) WebSocketSubProtocols() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(WebSocketSubProtocols)
-	}, func(v []string) {
-		t[WebSocketSubProtocols] = v
-	})
-}
-func (t DefaultHeader) WWWAuthenticate() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(WWWAuthenticate)
-	}, func(v []string) {
-		t[WWWAuthenticate] = v
-	})
-}
-func (t DefaultHeader) XContentTypeOptions() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(XContentTypeOptions)
-	}, func(v []string) {
-		t[XContentTypeOptions] = v
-	})
-}
-func (t DefaultHeader) XFrameOptions() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(XFrameOptions)
-	}, func(v []string) {
-		t[XFrameOptions] = v
-	})
-}
-func (t DefaultHeader) XPoweredBy() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(XPoweredBy)
-	}, func(v []string) {
-		t[XPoweredBy] = v
-	})
-}
-func (t DefaultHeader) XRequestedWith() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(XRequestedWith)
-	}, func(v []string) {
-		t[XRequestedWith] = v
-	})
-}
-func (t DefaultHeader) XUACompatible() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(XUACompatible)
-	}, func(v []string) {
-		t[XUACompatible] = v
-	})
-}
-func (t DefaultHeader) XXSSProtection() core.Property[[]string] {
-	return core.PropertyFactory(func() []string {
-		return t.parse(XXSSProtection)
-	}, func(v []string) {
-		t[XXSSProtection] = v
+		store := value.Store().Get()
+		trailers := make([]string, 0, len(store))
+		for key, values := range store {
+			trailers = append(trailers, key+":"+strings.Join(values, ";"))
+		}
+		t.SetValues(Trailer, trailers)
 	})
 }
 
-func (t DefaultHeader) parse(key string) []string {
-	if len(t[key]) > 1 {
-		return t[key]
+func (t *DefaultHeader) parse(key string) []string {
+	values := t.Values(key)
+	if len(values) > 1 {
+		return values
 	}
 	var headers []string
-	for _, v := range t[key] {
-		values := strings.Split(v, ",")
-		for _, value := range values {
+	for _, v := range values {
+		split := strings.Split(v, ",")
+		for _, value := range split {
 			if strings.Contains(value, ";") {
 				value = strings.Split(value, ";")[0]
 			}

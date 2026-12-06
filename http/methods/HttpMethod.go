@@ -18,8 +18,6 @@ const (
 	PATCH   HttpMethod = "PATCH"
 )
 
-
-
 func Connect() HttpMethod { return CONNECT }
 
 func Get() HttpMethod { return GET }

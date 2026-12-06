@@ -6,8 +6,8 @@ type HttpRequestFeature struct {
 
 func ExampleFetch() {
 	type cache struct {
-		req		IHttpRequestFeature
-		res		IHttpResponseFeature
+		req IHttpRequestFeature
+		res IHttpResponseFeature
 	}
 	// instantiate object.
 	var ref *FeatureReferences[cache] = &FeatureReferences[cache]{}

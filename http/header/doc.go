@@ -1,14 +1,19 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package header provides abstractions and implementations for HTTP headers.
+// Package header defines HTTP header access contracts and a concurrency-safe
+// default implementation.
 //
-// The package implements HTTP headers features in RFC 2616 and RFC 822.3.
+// IHeader provides add, set, get, multi-value, delete, and property-style
+// operations. DefaultHeader protects its storage with an internal RWMutex and
+// returns defensive copies from Store and Values. The package also defines
+// standard, CORS, HTTP/2 pseudo-header, WebSocket, tracing, and security
+// header-name constants.
 //
-// # Core Object
+// # Core Objects
 //
-// IHeader,
-// DefaultHeader
+//	IHeader
+//	DefaultHeader
+//	NewDefaultHeader
 package header
-//  @ Create by 18lii 2025-3-1

@@ -4,7 +4,11 @@
 
 package authorization
 
+// IAuthorizationOptions defines storage and lookup for authorization policies.
 type IAuthorizationOptions interface {
+	// AddPolicy registers a policy built by the specified configuration callback.
 	AddPolicy(name string, configure func(policy IAuthorizationPolicyBuilder))
+
+	// Policy returns the authorization policy with the specified name.
 	Policy(name string) IAuthorizationPolicy
 }

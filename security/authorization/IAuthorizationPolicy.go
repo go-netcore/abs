@@ -4,6 +4,8 @@
 
 package authorization
 
+// IAuthorizationPolicy represents an authorization policy.
 type IAuthorizationPolicy interface {
+	// Handler returns the handler used to evaluate the policy.
 	Handler() AuthorizeHandler
 }

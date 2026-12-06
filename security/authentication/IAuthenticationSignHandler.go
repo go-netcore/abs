@@ -9,8 +9,12 @@ import (
 	"github.com/go-netcore/core/threading"
 )
 
+// IAuthenticationSignHandler defines an authentication handler that supports sign-in and sign-out.
 type IAuthenticationSignHandler interface {
 	IAuthenticationHandler
+	// SignInAsync signs in the specified principal.
 	SignInAsync(user *security.ClaimsPrincipal) threading.Task
+
+	// SignOutAsync signs out the current user.
 	SignOutAsync() threading.Task
 }

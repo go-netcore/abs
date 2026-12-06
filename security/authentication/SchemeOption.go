@@ -9,21 +9,24 @@ import (
 	"github.com/go-netcore/core"
 )
 
+// SchemeOptions represents common configuration for an authentication scheme.
 type SchemeOptions struct {
-	_claimsIssuer        string
-	_events              any
-	_eventsType          core.Type
-	_forwardDefault      string
-	_forwardAuthenticate string
-	_forwardChallenge    string
-	_forwardForbid       string
-	_forwardSignIn       string
+	_claimsIssuer           string
+	_events                 any
+	_eventsType             core.Type
+	_forwardDefault         string
+	_forwardAuthenticate    string
+	_forwardChallenge       string
+	_forwardForbid          string
+	_forwardSignIn          string
 	_forwardSignOut         string
 	_forwardDefaultSelector func(ctx http.IHttpContext) string
 }
 
+// Ctor initializes empty scheme options.
 func (t *SchemeOptions) Ctor() {}
 
+// ClaimsIssuer returns a property for getting or setting the claims issuer.
 func (t *SchemeOptions) ClaimsIssuer() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._claimsIssuer
@@ -32,6 +35,7 @@ func (t *SchemeOptions) ClaimsIssuer() core.Property[string] {
 	})
 }
 
+// Events returns a property for getting or setting authentication events.
 func (t *SchemeOptions) Events() core.Property[any] {
 	return core.PropertyFactory(func() any {
 		return t._events
@@ -40,6 +44,7 @@ func (t *SchemeOptions) Events() core.Property[any] {
 	})
 }
 
+// EventsType returns a property for getting or setting the authentication events type.
 func (t *SchemeOptions) EventsType() core.Property[core.Type] {
 	return core.PropertyFactory(func() core.Type {
 		return t._eventsType
@@ -48,6 +53,7 @@ func (t *SchemeOptions) EventsType() core.Property[core.Type] {
 	})
 }
 
+// ForwardDefault returns a property for getting or setting the default forwarding scheme.
 func (t *SchemeOptions) ForwardDefault() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._forwardDefault
@@ -56,6 +62,7 @@ func (t *SchemeOptions) ForwardDefault() core.Property[string] {
 	})
 }
 
+// ForwardAuthenticate returns a property for getting or setting the authentication forwarding scheme.
 func (t *SchemeOptions) ForwardAuthenticate() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._forwardAuthenticate
@@ -64,6 +71,7 @@ func (t *SchemeOptions) ForwardAuthenticate() core.Property[string] {
 	})
 }
 
+// ForwardChallenge returns a property for getting or setting the challenge forwarding scheme.
 func (t *SchemeOptions) ForwardChallenge() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._forwardChallenge
@@ -72,6 +80,7 @@ func (t *SchemeOptions) ForwardChallenge() core.Property[string] {
 	})
 }
 
+// ForwardForbid returns a property for getting or setting the forbid forwarding scheme.
 func (t *SchemeOptions) ForwardForbid() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._forwardForbid
@@ -80,6 +89,7 @@ func (t *SchemeOptions) ForwardForbid() core.Property[string] {
 	})
 }
 
+// ForwardSignIn returns a property for getting or setting the sign-in forwarding scheme.
 func (t *SchemeOptions) ForwardSignIn() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._forwardSignIn
@@ -88,6 +98,7 @@ func (t *SchemeOptions) ForwardSignIn() core.Property[string] {
 	})
 }
 
+// ForwardSignOut returns a property for getting or setting the sign-out forwarding scheme.
 func (t *SchemeOptions) ForwardSignOut() core.Property[string] {
 	return core.PropertyFactory(func() string {
 		return t._forwardSignOut
@@ -96,6 +107,7 @@ func (t *SchemeOptions) ForwardSignOut() core.Property[string] {
 	})
 }
 
+// ForwardDefaultSelector returns a property for getting or setting the forwarding scheme selector.
 func (t *SchemeOptions) ForwardDefaultSelector() core.Property[func(ctx http.IHttpContext) string] {
 	return core.PropertyFactory(func() func(ctx http.IHttpContext) string {
 		return t._forwardDefaultSelector

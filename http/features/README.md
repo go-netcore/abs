@@ -1,15 +1,21 @@
-# HTTP消息解析后各部分的特征数据结构的抽象规范
+# HTTP 特性数据抽象
+
 <div align="left">
 
 中文 | [English](README_EN.md)
 
 </div>
-### HTTP消息的特征数据结构的抽象规范
-HTTP消息的特征数据结构规范是由[子包`features`](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/pkg-overview)定义，是将HTTP消息解析为多个部分后，每个部分的数据结构，包括但不限于：
-* HTTP连接信息的特征数据结构规范[IHttpConnectionFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpConectionFeature)
-* HTTP请求的特征数据结构规范[IHttpRequestFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpRequestFeature)
-* HTTP响应的特征数据结构规范[IHttpResponseFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpResponseFeature)
-* HTTP协议升级的特征数据结构规范[IHttpUpgradeFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpUpgradeFeature)
-* HTTP消息日志的特征数据结构规范[IHttpLoggingFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpLoggingFeature)
-* HTTP静态文件访问的特征数据结构规范[IHttpStaticFileFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpStaticFileFeature)
-* WebSocket协议升级的特征数据结构规范[IHttpWebSocketFeature](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/http/features#IHttpWebSocketFeature)
+
+`features` 定义 HTTP 请求级特性数据和特性集合契约。服务端、HTTP/2、Session、路由和认证等组件通过特性集合共享与请求相关的对象，而不必扩张核心上下文接口。
+
+## 核心内容
+
+- `IFeatureCollection`：按 `core.Type` 存取特性，支持版本号、并发访问和快照克隆。
+- `FeatureCollection`：基于读写锁的默认集合实现。
+- `FeatureReferences[T]`：带缓存、单飞创建和版本失效机制的特性引用。
+- `Fetch` / `Get` / `Set`：泛型辅助函数。
+- HTTP 请求、响应、连接、认证、升级、WebSocket、HTTP/2、日志和静态文件等特性接口。
+
+特性通常属于单个请求。实现不得在请求结束后继续向同一集合写入，也不应跨请求共享可变特性实例。
+
+[API 参考](https://pkg.go.dev/github.com/go-netcore/abs/http/features)

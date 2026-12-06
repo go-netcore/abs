@@ -6,7 +6,11 @@ package authentication
 
 import "github.com/go-netcore/abs/security"
 
+// IAuthenticationTicket represents an authentication scheme and its associated principal.
 type IAuthenticationTicket interface {
+	// AuthenticationScheme returns the name of the authentication scheme.
 	AuthenticationScheme() string
+
+	// Principal returns the principal associated with the ticket.
 	Principal() *security.ClaimsPrincipal
 }

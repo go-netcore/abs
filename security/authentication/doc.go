@@ -1,10 +1,26 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package authentication provides core interfaces for authentication mechanisms.
+// Package authentication defines authentication contracts.
 //
-// Abstract definition of authentication capabilities, designed to extend
-// functionality and prevent cyclic dependencies.
+// IAuthenticationService exposes authenticate, challenge, forbid, sign-in, and
+// sign-out operations. Handler and provider contracts resolve schemes and their
+// implementations. SchemeOptions configures forwarding, events, and issuers.
+// Tickets, results, and HTTP feature interfaces carry authentication state
+// through the request pipeline.
+//
+// Concrete protocols, credential validation, and cryptography are implemented
+// by the higher-level security module.
+//
+// # Core Objects
+//
+//	IAuthenticationService
+//	IAuthenticationHandler
+//	IAuthenticationHandlerProvider
+//	IAuthenticationSchemeOptions
+//	IAuthenticationTicket
+//	IAuthenticateResult
+//	Scheme
+//	SchemeOptions
 package authentication
-// @ Create by 18lii 2025-3-27

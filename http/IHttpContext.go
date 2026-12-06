@@ -38,8 +38,15 @@ type IHttpContext interface {
 	Session() core.Property[session.ISession]
 	// Features represents metadata of feature data.
 	Features() features.IFeatureCollection
-	// Items carried on context.
+	// Items 返回请求级数据的快照；修改必须通过 SetItem 和 RemoveItem，
+	// 由底层 Feature 统一同步，避免并发读写 map。
 	Items() map[any]any
+	// GetItem 读取一个请求级数据。
+	GetItem(key any) (any, bool)
+	// SetItem 写入一个请求级数据。
+	SetItem(key any, value any)
+	// RemoveItem 删除一个请求级数据。
+	RemoveItem(key any)
 	// Abort current request by server.
 	Abort()
 	// WebSocket get an instance of websocket manager.

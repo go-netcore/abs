@@ -4,60 +4,105 @@
 
 package features
 
-import (
-	"sync"
-)
+import "sync"
+
 import "github.com/go-netcore/core"
+
+type featureEntry struct {
+	typ   core.Type
+	value any
+}
 
 // FeatureCollection is implementation of IFeatureCollection,
 // it collects object instances by specified core.Type.
 type FeatureCollection struct {
-	_features	map[uint32]any
-	_revision 	int
-	_locker		sync.Mutex
+	_features map[uint32][]featureEntry
+	_revision int
+	_locker   sync.RWMutex
 }
 
 func (t *FeatureCollection) Ctor() {
-	t._features = make(map[uint32]any)
+	t._features = make(map[uint32][]featureEntry)
 }
 
 // Revision count of current collection, per call Set, revision value +1.
 func (t *FeatureCollection) Revision() int {
-	t._locker.Lock()
-	defer t._locker.Unlock()
+	t._locker.RLock()
+	defer t._locker.RUnlock()
 	return t._revision
 }
+
 // Get an instance by the specified type.
 func (t *FeatureCollection) Get(typ core.Type) any {
-	t._locker.Lock()
-	defer t._locker.Unlock()
-	return t._features[typ.Guid()]
+	if typ == nil {
+		panic("feature type cannot be nil")
+	}
+	t._locker.RLock()
+	defer t._locker.RUnlock()
+	for _, entry := range t._features[typ.Guid()] {
+		if sameFeatureType(entry.typ, typ) {
+			return entry.value
+		}
+	}
+	return nil
 }
+
 // Set an instance by the specified type.
 func (t *FeatureCollection) Set(typ core.Type, feature any) {
-	t._locker.Lock()
-	defer t._locker.Unlock()
+	if typ == nil {
+		panic("feature type cannot be nil")
+	}
 	if feature != nil && !core.GetType(feature).AssignableTo(typ) {
 		panic("the feature must can assign to the key type")
 	}
-	t._features[typ.Guid()] = feature
+	t._locker.Lock()
+	defer t._locker.Unlock()
+	guid := typ.Guid()
+	for i, entry := range t._features[guid] {
+		if sameFeatureType(entry.typ, typ) {
+			t._features[guid][i].value = feature
+			t._revision++
+			return
+		}
+	}
+	t._features[guid] = append(t._features[guid], featureEntry{typ: typ, value: feature})
 	t._revision++
 }
-// Clone new features by current collection.
+
 func (t *FeatureCollection) Clone() IFeatureCollection {
-	fs := make(map[uint32]any)
-	for k, v := range t._features {
-		fs[k] = v
+	t._locker.RLock()
+	defer t._locker.RUnlock()
+	fs := make(map[uint32][]featureEntry, len(t._features))
+	for key, entries := range t._features {
+		fs[key] = append([]featureEntry(nil), entries...)
 	}
-	return &FeatureCollection{ _revision: t._revision,  _features: fs }
+	return &FeatureCollection{_revision: t._revision, _features: fs}
 }
 
 // Get is an extension method for the IFeatureCollection.Get()
 func Get[T any](features IFeatureCollection) T {
-	r, _ := features.Get(core.TypeOf[T]()).(T)
-	return r
+	if features == nil {
+		panic("feature collection cannot be nil")
+	}
+	value := features.Get(core.TypeOf[T]())
+	if value == nil {
+		var zero T
+		return zero
+	}
+	result, ok := value.(T)
+	if !ok {
+		panic("the feature stored in the collection has an unexpected type")
+	}
+	return result
 }
+
 // Set is an extension method for the IFeatureCollection.Set()
 func Set[TKey any](feature any, features IFeatureCollection) {
 	features.Set(core.TypeOf[TKey](), feature)
+}
+
+func sameFeatureType(left, right core.Type) bool {
+	return left != nil && right != nil &&
+		left.Guid() == right.Guid() &&
+		left.ReflectionReference() == right.ReflectionReference()
 }

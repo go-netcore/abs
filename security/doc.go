@@ -1,24 +1,22 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package security provides basic security credentials and abstraction definitions.
+// Package security provides fundamental security objects and contracts.
 //
-// The package defines security-related objects such as claims, principals, and
-// identities. The objects are the foundation for implementing authentication
-// and authorization.
+// Claim, ClaimsIdentity, and ClaimsPrincipal model identity information used by
+// authentication and authorization. IIdentity and IPrincipal define the
+// corresponding contracts. The authentication, authorization, and claimTypes
+// subpackages define scheme, policy, handler, and standard claim-name details.
 //
-//    security/                # provides basic security credentials
-//      ├── authentication/    # abstract definitions for authentication
-//      ├── authorization/     # abstract definitions for authorization
-//      └── claimTypes/        # default names of the security claim
+// Concrete authentication and authorization protocols are implemented by the
+// higher-level security module.
 //
-// # Core Object
+// # Core Objects
 //
-// Claim,
-// ClaimsIdentity,
-// ClaimsPrincipal,
-// IIdentity,
-// IPrincipal
+//	Claim
+//	ClaimsIdentity
+//	ClaimsPrincipal
+//	IIdentity
+//	IPrincipal
 package security
-// @ Create by 18lii 2025-3-25

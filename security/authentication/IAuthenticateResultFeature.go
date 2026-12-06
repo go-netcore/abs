@@ -11,5 +11,6 @@ import (
 // IAuthenticateResultFeature represents the feature data of
 // the authentication result carried in the HTTP context.
 type IAuthenticateResultFeature interface {
+	// AuthenticationResult returns the authentication result stored in the feature.
 	AuthenticationResult() core.Property[IAuthenticateResult]
 }

@@ -12,24 +12,29 @@ import (
 )
 
 import (
+	"github.com/go-netcore/abs/http/lex"
 	"github.com/go-netcore/core"
 	"github.com/go-netcore/core/collection"
 	"github.com/go-netcore/core/collection/generic"
 )
 
+// ICookieBuilder describes a cookie and its serialization options.
+//
+// Cookie names must be RFC 6265 tokens. ToString returns an empty string for
+// invalid names, and Build preserves every option configured on the builder.
 type ICookieBuilder interface {
-	Name()			core.Property[string]
-	Value()			core.Property[string]
-	Path()			core.Property[string]
-	Domain()		core.Property[string]
-	HttpOnly()		core.Property[bool]
-	SameSiteMode()	core.Property[SameSiteMode]
-	Secure()		core.Property[bool]
-	Expiration()	core.Property[time.Time]
-	MaxAge()		core.Property[int]
-	IsEssential()	core.Property[bool]
-	Build() 		Options
-	ToString() 		string
+	Name() core.Property[string]
+	Value() core.Property[string]
+	Path() core.Property[string]
+	Domain() core.Property[string]
+	HttpOnly() core.Property[bool]
+	SameSiteMode() core.Property[SameSiteMode]
+	Secure() core.Property[bool]
+	Expiration() core.Property[time.Time]
+	MaxAge() core.Property[int]
+	IsEssential() core.Property[bool]
+	Build() Options
+	ToString() string
 }
 
 // IRequestCookies is interface for HTTP request cookies.
@@ -46,6 +51,7 @@ type IRequestCookies interface {
 	// TryGetValue attempts to get the cookie value for the specified key.
 	TryGetValue(key string) (ok bool, val string)
 }
+
 // IResponseCookies is interface for HTTP response cookies.
 type IResponseCookies interface {
 	// Append cookie value for specified key.
@@ -57,92 +63,12 @@ type IResponseCookies interface {
 	Delete(key string)
 }
 
-var isToken = [127]bool {
-	'!':  true,
-	'#':  true,
-	'$':  true,
-	'%':  true,
-	'&':  true,
-	'\'': true,
-	'*':  true,
-	'+':  true,
-	'-':  true,
-	'.':  true,
-	'0':  true,
-	'1':  true,
-	'2':  true,
-	'3':  true,
-	'4':  true,
-	'5':  true,
-	'6':  true,
-	'7':  true,
-	'8':  true,
-	'9':  true,
-	'A':  true,
-	'B':  true,
-	'C':  true,
-	'D':  true,
-	'E':  true,
-	'F':  true,
-	'G':  true,
-	'H':  true,
-	'I':  true,
-	'J':  true,
-	'K':  true,
-	'L':  true,
-	'M':  true,
-	'N':  true,
-	'O':  true,
-	'P':  true,
-	'Q':  true,
-	'R':  true,
-	'S':  true,
-	'T':  true,
-	'U':  true,
-	'W':  true,
-	'V':  true,
-	'X':  true,
-	'Y':  true,
-	'Z':  true,
-	'^':  true,
-	'_':  true,
-	'`':  true,
-	'a':  true,
-	'b':  true,
-	'c':  true,
-	'd':  true,
-	'e':  true,
-	'f':  true,
-	'g':  true,
-	'h':  true,
-	'i':  true,
-	'j':  true,
-	'k':  true,
-	'l':  true,
-	'm':  true,
-	'n':  true,
-	'o':  true,
-	'p':  true,
-	'q':  true,
-	'r':  true,
-	's':  true,
-	't':  true,
-	'u':  true,
-	'v':  true,
-	'w':  true,
-	'x':  true,
-	'y':  true,
-	'z':  true,
-	'|':  true,
-	'~':  true,
-}
-
 const TimeFormat = "Mon, 02 Jan 2006 15:04:05 GMT"
 
 type Builder struct {
 	Options
-	_name               string
-	_value				string
+	_name  string
+	_value string
 }
 
 func (t *Builder) Ctor() {}
@@ -160,10 +86,7 @@ func (t *Builder) Value() core.Property[string] {
 }
 
 func (t *Builder) ToString() string {
-	if t == nil || t._name == "" || !(strings.IndexFunc(t._name, func(r rune) bool {
-		i := int(r)
-		return i >= len(isToken) && isToken[i]
-	}) < 0) {
+	if t == nil || !lex.IsToken(t._name) {
 		return ""
 	}
 	// RFC 6265 Sec 4.1.
@@ -262,15 +185,19 @@ func (t *Builder) ToString() string {
 	}
 	return b.String()
 }
-func (t *Builder) Build() Options	 {
+func (t *Builder) Build() Options {
 	o := Options{
-		_path:			t.Path().Get(),
-		_domain:		t._domain,
-		_httpOnly:		true,
-		_sameSiteMode:	t._sameSiteMode,
-		_maxAge:		t._maxAge,
+		_path:               t._path,
+		_domain:             t._domain,
+		_httpOnly:           t._httpOnly,
+		_sameSiteMode:       t._sameSiteMode,
+		_cookieSecurePolicy: t._cookieSecurePolicy,
+		_expiration:         t._expiration,
+		_isEssential:        t._isEssential,
+		_maxAge:             t._maxAge,
+		_secure:             t._secure,
 	}
-	if len(t.Extensions()) > 0 {
+	if len(t._extensions) > 0 {
 		o._extensions = append(o._extensions, t._extensions...)
 	}
 	return o
@@ -299,18 +226,17 @@ func (t *Builder) sanitize(n string, valid func(byte) bool, val string) string {
 	return string(buf)
 }
 
-
 type Options struct {
 	_path               string
 	_domain             string
 	_httpOnly           bool
-	_sameSiteMode      	SameSiteMode
+	_sameSiteMode       SameSiteMode
 	_cookieSecurePolicy SecurePolicy
 	_expiration         time.Time
 	_isEssential        bool
 	_maxAge             int
 	_secure             bool
-	_extensions			[]string
+	_extensions         []string
 }
 
 func (t *Options) Ctor() {}
@@ -354,12 +280,10 @@ func (t *Options) Extensions() []string {
 	if t._extensions == nil {
 		return make([]string, 0)
 	}
-	return t._extensions
+	return append([]string(nil), t._extensions...)
 }
 
-func (t *Options) CreateCookieHeader() { panic("not implement")}
-
-
+func (t *Options) CreateCookieHeader() { panic("not implement") }
 
 // Parse raw strings of cookie.
 func Parse(raws []string) (store map[string]string, cookies []Builder) {
@@ -376,21 +300,18 @@ func Parse(raws []string) (store map[string]string, cookies []Builder) {
 			}
 			name, val, _ := strings.Cut(part, "=")
 			name = textproto.TrimString(name)
-			if name != "" && strings.IndexFunc(name, func(r rune) bool {
-				i := int(r)
-				return i < len(isToken) && isToken[i]
-			}) < 0 {
+			if !lex.IsToken(name) {
 				continue
 			}
 			if len(val) > 1 && val[0] == '"' && val[len(val)-1] == '"' {
 				val = val[1 : len(val)-1]
 			}
-			for i := 0; i < len(val); i++ {
-				if !valid(val[i]) {
-					continue
-				}
+			if !validValue(val) {
+				continue
 			}
-			c = append(c, core.New[Builder](name, val))
+			builder := Builder{}
+			builder.Ctor_(name, val)
+			c = append(c, builder)
 			s[name] = val
 		}
 	}
@@ -398,5 +319,18 @@ func Parse(raws []string) (store map[string]string, cookies []Builder) {
 }
 
 func valid(b byte) bool {
-	return 0x20 <= b && b < 0x7f && b != '"' && b != ';' && b != '\\'
+	return b == 0x21 ||
+		(0x23 <= b && b <= 0x2b) ||
+		(0x2d <= b && b <= 0x3a) ||
+		(0x3c <= b && b <= 0x5b) ||
+		(0x5d <= b && b <= 0x7e)
+}
+
+func validValue(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if !valid(value[i]) {
+			return false
+		}
+	}
+	return true
 }

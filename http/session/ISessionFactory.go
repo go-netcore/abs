@@ -9,4 +9,3 @@ import "time"
 type ISessionFactory interface {
 	Create(key string, idle time.Duration, timeout time.Duration, establish func() bool, isNew bool) ISession
 }
-

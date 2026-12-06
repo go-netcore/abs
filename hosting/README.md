@@ -1,6 +1,4 @@
-# GO-NETCORE框架宿主组件的抽象定义
-
-[![GoDoc](https://godoc.org/github.com/go-netcore?status.svg)](https://pkg.go.dev/github.com/go-netcore/abs/@v1.0.0/hosting)
+# 宿主组件抽象
 
 <div align="left">
 
@@ -8,10 +6,15 @@
 
 </div>
 
-此包定义了用于托管应用的宿主组件的标准抽象。
+`hosting` 定义应用宿主、宿主生命周期事件和后台托管服务契约。应用通过宿主统一管理依赖注入容器、启动流程和优雅停止流程。
 
-### 文档
-* [API 参考](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/hosting)
-* [指南](http://doc.go-netcore.net/cn/abs/hosting)
+## 核心契约
 
-> **
+- `IHost`：提供 `Services`、阻塞式 `Run`、`RunAsync` 和 `StopAsync`。
+- `IHostedService`：定义与应用一起启动和停止的后台服务。
+- `IHostLifetime`：控制宿主启动与停止的等待行为。
+- `IApplicationLifetime`：暴露应用启动、启动完成、正在停止和已停止的取消令牌，并支持主动停止应用。
+
+具体宿主构建器和依赖注入集成由上层 `hosting` 实现模块提供。
+
+[API 参考](https://pkg.go.dev/github.com/go-netcore/abs/hosting)

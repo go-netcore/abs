@@ -1,34 +1,33 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package features provides abstractions for HTTP feature data.
+// Package features defines request-scoped HTTP feature data and collections.
 //
-// The abstractions of feature data carried in IHttpContext, it is
-// the structural definition of each part after splitting an HTTP
-// message.
+// IFeatureCollection stores feature instances by core.Type and supports
+// revisions and cloning. FeatureCollection is a concurrency-safe default
+// implementation. FeatureReferences caches a typed feature and invalidates the
+// cache when the underlying collection changes.
 //
-// # Core Object
+// Feature interfaces describe request, response, connection, authentication,
+// upgrade, WebSocket, HTTP/2, logging, and static-file data. Features normally
+// have request lifetime and must not be shared as mutable objects across
+// requests.
 //
-// IFeatureCollection,
-// FeatureCollection,
-// FeatureReferences,
-// IHttpAuthenticationFeature,
-// IHttpConnectionFeature
-// IHttpHijackFeature,
-// IHttpLoggingFeature,
-// IHttpRequestFeature,
-// IHttpRequestIdentifierFeature,
-// IHttpRequestLifetimeFeature,
-// IHttpRequestCookiesFeature,
-// IHttpResponseFeature,
-// IHttpResponseBodyFeature,
-// IHttpResponseBodyWriterFeature,
-// IHttpResponseCookiesFeature,
-// IHttpsConnectionFeature,
-// IHttpUpgradeFeature,
-// IHttpWebSocketFeature,
-// IItemFeature,
-// IServiceProviderFeature
+// # Core Objects
+//
+//	IFeatureCollection
+//	FeatureCollection
+//	FeatureReferences
+//	IHttpRequestFeature
+//	IHttpResponseFeature
+//	IHttpConnectionFeature
+//	IHttpAuthenticationFeature
+//	IHttpUpgradeFeature
+//	IHttpWebSocketFeature
+//	IHttp2ConnectionFeature
+//	IHttpLoggingFeature
+//	IHttpStaticFileFeature
+//	IServiceProviderFeature
+//	IItemFeature
 package features
-// @ Create by 18lii 2021-2025

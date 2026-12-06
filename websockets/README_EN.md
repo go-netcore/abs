@@ -1,10 +1,21 @@
-# Abstract definition of WebSocket component of GO-NETCORE framework
+# WebSocket Abstractions
 
-[![GoDoc](https://godoc.org/github.com/go-netcore?status.svg)](https://pkg.go.dev/github.com/go-netcore/abs@v1.0.0/websockets)
+<div align="left">
 
-此包
+[中文](README.md) | English
 
-### 文档
+</div>
 
-* [API Reference](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/websockets)
-* [Guide](http://doc.go-netcore.net/cn/abs/websockets)
+`websockets` defines contracts for WebSocket handshakes, connections, message transfer, close state, and options. It also provides RFC 6455 close-status constants.
+
+## Core Contracts
+
+- `IWebSocketSupervisor` detects WebSocket requests and performs the upgrade.
+- `IWebSocket` sends, receives, and closes messages and exposes connection state.
+- `Options` configures handshake, idle, keep-alive, read/write buffers, compression, and retries.
+- `WebSocketMessageType`, `WebSocketState`, and `WebSocketCloseStatus` are protocol enums.
+- `ValidCloseCodes` contains valid close-status codes.
+
+Handshake and frame processing are implemented by the higher-level `websockets` module.
+
+[API Reference](https://pkg.go.dev/github.com/go-netcore/abs/websockets)

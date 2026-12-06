@@ -4,6 +4,8 @@
 
 package authorization
 
+// IAuthorizationPolicyProvider resolves authorization policies.
 type IAuthorizationPolicyProvider interface {
+	// GetPolicy returns the policy identified by the specified type and name.
 	GetPolicy(typ uint, policy string) IAuthorizationPolicy
 }

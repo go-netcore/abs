@@ -12,6 +12,9 @@ import (
 // authentication original information carried in the HTTP
 // context.
 type IAuthenticationFeature interface {
+	// OriginalPathBase returns the original path base of the request.
 	OriginalPathBase() core.Property[string]
+
+	// OriginalPath returns the original path of the request.
 	OriginalPath() core.Property[string]
 }

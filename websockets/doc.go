@@ -1,20 +1,26 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package websockets provides WebSocket abstractions.
+// Package websockets defines WebSocket protocol contracts.
 //
-// Abstract definition of WebSocket components that comply with
-// IoC mode and constant definitions that comply with RFC 6455(
-// status, message type, error code).
+// IWebSocketSupervisor detects and upgrades WebSocket requests. IWebSocket
+// sends, receives, and closes messages and reports connection state. Options
+// configures handshake, idle, keep-alive, buffer, compression, and retry
+// behavior. Message, state, and close-status enums follow RFC 6455.
 //
-// # Core Object
+// Handshake and frame processing are implemented by the higher-level
+// websockets module.
 //
-// IWebSocket,
-// Options,
-// WebSocketMessageType,
-// WebSocketState,
-// WebSocketCloseStatus,
-// ValidCloseCodes
+// # Core Objects
+//
+//	IWebSocket
+//	IWebSocketSupervisor
+//	IReceiveResult
+//	IWebSocketCloseError
+//	Options
+//	WebSocketMessageType
+//	WebSocketState
+//	WebSocketCloseStatus
+//	ValidCloseCodes
 package websockets
-// @ Create by 18lii 2025-6-13

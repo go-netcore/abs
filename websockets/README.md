@@ -1,6 +1,4 @@
-# GO-NETCORE框架WebSocket组件的抽象定义
-
-[![GoDoc](https://godoc.org/github.com/go-netcore?status.svg)](https://pkg.go.dev/github.com/go-netcore/abs@v1.0.0/websockets)
+# WebSocket 组件抽象
 
 <div align="left">
 
@@ -8,9 +6,16 @@
 
 </div>
 
-此包
+`websockets` 定义 WebSocket 握手、连接、消息收发、关闭状态和配置选项契约，并包含符合 RFC 6455 的状态码常量。
 
-### 文档
+## 核心契约
 
-* [API 参考](https://pkg.go.dev/github.com/go-netcore/abs@1.0.0/websockets)
-* [指南](http://doc.go-netcore.net/cn/abs/websockets)
+- `IWebSocketSupervisor`：判断当前请求是否为 WebSocket 请求，并完成协议升级。
+- `IWebSocket`：发送、接收、关闭消息并暴露连接状态。
+- `Options`：握手、空闲、保活、读写缓冲、压缩和重试等配置。
+- `WebSocketMessageType`、`WebSocketState`、`WebSocketCloseStatus`：协议枚举。
+- `ValidCloseCodes`：合法关闭状态码集合。
+
+握手和帧处理由上层 `websockets` 实现模块负责。
+
+[API 参考](https://pkg.go.dev/github.com/go-netcore/abs/websockets)

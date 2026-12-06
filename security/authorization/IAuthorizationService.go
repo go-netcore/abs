@@ -9,7 +9,11 @@ import (
 	"github.com/go-netcore/core/threading"
 )
 
+// IAuthorizationService evaluates authorization and handles authorization failures.
 type IAuthorizationService[TContext any] interface {
+	// AuthorizeAsync authorizes the context using the specified authentication result.
 	AuthorizeAsync(context IAuthorizationHandleContext, result authentication.IAuthenticateResult) threading.Task
+
+	// FailAsync handles an authorization failure for the specified context.
 	FailAsync(context TContext) threading.Task
 }

@@ -9,6 +9,8 @@ import (
 	"github.com/go-netcore/core/threading"
 )
 
+// IAuthenticationHandlerProvider resolves authentication handlers for schemes.
 type IAuthenticationHandlerProvider interface {
+	// GetHandlerAsync returns the handler for the specified authentication scheme.
 	GetHandlerAsync(ctx http.IHttpContext, authenticationScheme string) threading.TaskAny[IAuthenticationHandler]
 }

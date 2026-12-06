@@ -2,7 +2,6 @@
 // source code is governed by Apache-style license that can
 // be found in the LICENSE file.
 
-
 //***************************************************************************
 //* HTTP header names.
 //*
@@ -11,7 +10,6 @@
 //* Refer to RFC 2616, RFC 822.3.
 //*
 //***************************************************************************
-
 
 package header
 

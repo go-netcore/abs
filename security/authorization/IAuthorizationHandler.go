@@ -6,8 +6,11 @@ package authorization
 
 import "github.com/go-netcore/core/threading"
 
+// AuthorizeHandler handles an authorization context.
 type AuthorizeHandler func(context IAuthorizationHandleContext) threading.Task
 
+// IAuthorizationHandler evaluates an authorization requirement.
 type IAuthorizationHandler interface {
+	// HandleAsync evaluates the authorization context.
 	HandleAsync(context IAuthorizationHandleContext) threading.Task
 }

@@ -4,17 +4,38 @@
 
 package configuration
 
-import "encoding/json"
 import (
+	"encoding/json"
+
 	"github.com/go-netcore/core"
 	"github.com/go-netcore/core/logging"
 )
+
+type sectionProvider struct {
+	Provider
+}
+
+func newSectionProvider(name string, value any) *sectionProvider {
+	provider := &sectionProvider{}
+	provider.Provider.Ctor()
+	provider.Provider._name = name
+	provider.Provider.Data().Set(map[string]any{name: value})
+	return provider
+}
+
+func (t *sectionProvider) Type() string { return "" }
+
+func (t *sectionProvider) GetSection(string) IConfigurationSection { return nil }
+
+func (t *sectionProvider) Load() {}
+
+func (t *sectionProvider) Bind(any) {}
 
 type Section struct {
 	IConfigurationProvider
 	_key    string
 	_value  string
-	_source	any
+	_source any
 	_logger logging.ILogger
 }
 
@@ -30,7 +51,7 @@ func (t *Section) Ctor(root IConfigurationProvider, key string) {
 		t._value = t._source.(string)
 	default:
 		bytes, _ := json.Marshal(t._source)
-		t._value =string(bytes)
+		t._value = string(bytes)
 	}
 }
 
@@ -43,15 +64,22 @@ func (t *Section) Value() string {
 }
 
 func (t *Section) GetSection(key string) IConfigurationSection {
-	if v, ok := t._source.(map[string]any); ok {
-		if s, o := v[key].(map[string]any); o {
-			return core.New[*Section](&Provider{_name: key, _data: s}, key)
-		}
+	values, ok := t._source.(map[string]any)
+	if !ok {
+		return nil
 	}
-	return nil
+	value, exists := values[key]
+	if !exists {
+		return nil
+	}
+	provider := newSectionProvider(key, value)
+	section := core.New[*Section](provider, key)
+	return section
 }
 
 func (t *Section) Bind(o any) {
 	err := json.Unmarshal([]byte(t._value), o)
-	if err != nil { t._logger.Error("bind section value error: %s\"", err.Error())}
+	if err != nil {
+		t._logger.Error("bind section value error: %s\"", err.Error())
+	}
 }

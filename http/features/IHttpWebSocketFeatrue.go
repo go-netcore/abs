@@ -15,7 +15,7 @@ type IHttpWebSocketFeature interface {
 	// connection is a websocket connection request.
 	IsWebSocketRequest() bool
 	// Options get options of websocket.
- 	Options() websockets.Options
+	Options() websockets.Options
 	// AcceptAsync is Asynchronous method, agree to connect, return
 	// websocket connection instance, return nil when connection fails.
 	AcceptAsync(subProtocol ...string) threading.TaskAny[websockets.IWebSocket]

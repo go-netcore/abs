@@ -1,5 +1,6 @@
 package authorization
 
+// AuthorizeType identifies the authorization mode applied to a request.
 type AuthorizeType uint
 
 const (

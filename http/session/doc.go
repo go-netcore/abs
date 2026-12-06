@@ -1,15 +1,22 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package session provides abstractions of HTTP session.
+// Package session defines HTTP session contracts.
 //
-// The package defines interfaces of HTTP session.
+// ISession exposes session identity, key enumeration, loading, committing, and
+// typed value access. ISessionFactory creates sessions with idle and absolute
+// timeout settings. ISessionFeature carries the current session in a feature
+// collection. CookieName and CookiePath provide default cookie settings.
 //
-// # Core Object
+// Implementations must define concurrent load/commit behavior, storage errors,
+// and cross-request lifetime semantics.
 //
-// ISession,
-// ISessionFactory,
-// ISessionFeature
+// # Core Objects
+//
+//	ISession
+//	ISessionFactory
+//	ISessionFeature
+//	CookieName
+//	CookiePath
 package session
-// @ Create by 18lii 2023-2-19

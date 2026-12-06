@@ -45,10 +45,12 @@ func (t *DefaultApplication) Ctor_(handler RequestHandler, factory IHttpContextF
 	t._handler = handler
 	t._factory = factory
 }
+
 // CreateContext creating an HTTP context returns an instance of the IHttpContext.
 func (t *DefaultApplication) CreateContext(feature features.IFeatureCollection) IHttpContext {
 	return t._factory.Create(feature)
 }
+
 // ProcessRequestAsync handle a context instance of the IHttpContext.
 func (t *DefaultApplication) ProcessRequestAsync(ctx IHttpContext) threading.Task {
 	return t._handler(ctx)

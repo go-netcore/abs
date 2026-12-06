@@ -1,17 +1,21 @@
 // Copyright (c) 2025 18lii. All rights reserved. Use of this
-// source code is governed by Apache-style license that can
+// source code is governed by the Apache License 2.0, which can
 // be found in the LICENSE file.
 
-// Package server provides the abstractions for HTTP server.
+// Package server defines HTTP server contracts.
 //
-// The package defines the interfaces for HTTP server components.
+// IServer starts and stops an HTTP application. Options configures request,
+// response, connection, keep-alive, and timeout limits. Server feature
+// contracts expose listening addresses and TLS certificate configuration.
 //
-// # Core Object
+// Network listening, protocol parsing, and connection management are provided
+// by the higher-level server implementation module.
 //
-// IServer,
-// Options,
-// IServerAddressesFeature,
-// IServerCertificateFeature,
-// IServerError
+// # Core Objects
+//
+//	IServer
+//	Options
+//	IServerAddressesFeature
+//	IServerCertificateFeature
+//	IServerError
 package server
-// @ Create by 18lii 2022-4-14

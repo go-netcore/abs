@@ -23,8 +23,12 @@ type IApplicationBuilder interface {
 	// ApplicationServices get or set dependency injection container carry by
 	// the application pipeline.
 	ApplicationServices() core.Property[core.IServiceProvider]
-	// Properties carried during app construction.
+	// Properties 返回应用构建期间用户属性的快照，不包含框架内部属性。
 	Properties() map[string]any
+	// SetProperty 设置一个用户应用属性。
+	SetProperty(key string, value any)
+	// GetProperty 读取一个用户应用属性。
+	GetProperty(key string) (any, bool)
 	// Use the middleware delegation for HTTP pipeline.
 	//
 	// # Convergence type.

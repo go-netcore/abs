@@ -17,8 +17,8 @@ type IHttpResponse interface {
 	// StatusCode get or set HTTP status code.
 	StatusCode() core.Property[int]
 	Headers() header.IHeader
-	// WriteBody is HTTP response body data writing method, write the data
-	// to the body buffer and wait for CompleteAsync()
+	// WriteBody 写入响应体。响应 Start 前先写入内存缓冲，Start 后直接写入底层流；
+	// 直接写入的数据受底层连接背压约束，写入失败会立即返回错误。
 	WriteBody(p []byte) (int, error)
 	// BodyWriter is read-only attribute， original response byte stream，
 	// the returned IBodyWriter instance only provides 3 methods:

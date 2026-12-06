@@ -1,0 +1,286 @@
+package features
+
+import (
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/go-netcore/core"
+)
+
+type testFeature interface {
+	Value() string
+}
+
+type testFeatureImpl struct {
+	value string
+}
+
+func (f *testFeatureImpl) Value() string { return f.value }
+
+type otherFeature struct{}
+
+func (f *otherFeature) Value() string { return "other" }
+
+func TestFeatureCollectionSetGetCloneAndRevision(t *testing.T) {
+	collection := core.New[*FeatureCollection]()
+	original := &testFeatureImpl{value: "original"}
+
+	Set[testFeature](original, collection)
+	if got := Get[testFeature](collection); got != original {
+		t.Fatalf("Get returned %v, want original feature", got)
+	}
+	revision := collection.Revision()
+	if revision != 1 {
+		t.Fatalf("Revision() = %d, want 1", revision)
+	}
+
+	clone := collection.Clone()
+	if got := Get[testFeature](clone); got != original {
+		t.Fatalf("clone returned %v, want original feature", got)
+	}
+	replacement := &testFeatureImpl{value: "replacement"}
+	Set[testFeature](replacement, collection)
+	if got := Get[testFeature](clone); got != original {
+		t.Fatalf("clone was modified through the original collection: %v", got)
+	}
+	if got := Get[testFeature](collection); got != replacement {
+		t.Fatalf("collection did not receive replacement: %v", got)
+	}
+	if collection.Revision() <= clone.Revision() {
+		t.Fatalf("revision did not increase: clone=%d current=%d", clone.Revision(), collection.Revision())
+	}
+}
+
+func TestFeatureCollectionValidation(t *testing.T) {
+	collection := core.New[*FeatureCollection]()
+
+	assertFeaturePanics(t, func() { collection.Get(nil) })
+	assertFeaturePanics(t, func() { collection.Set(nil, &testFeatureImpl{}) })
+	assertFeaturePanics(t, func() {
+		collection.Set(core.TypeOf[testFeature](), struct{}{})
+	})
+	assertFeaturePanics(t, func() { Get[testFeature](nil) })
+}
+
+func TestFeatureCollectionConcurrentAccessAndClone(t *testing.T) {
+	collection := core.New[*FeatureCollection]()
+
+	var wait sync.WaitGroup
+	for worker := 0; worker < 8; worker++ {
+		wait.Add(1)
+		go func(worker int) {
+			defer wait.Done()
+			for i := 0; i < 200; i++ {
+				Set[testFeature](&testFeatureImpl{value: "value"}, collection)
+				_ = Get[testFeature](collection)
+				_ = collection.Revision()
+				clone := collection.Clone()
+				_ = Get[testFeature](clone)
+			}
+		}(worker)
+	}
+	wait.Wait()
+
+	if collection.Revision() != 8*200 {
+		t.Fatalf("Revision() = %d, want %d", collection.Revision(), 8*200)
+	}
+}
+
+type referenceCache struct {
+	Feature testFeature
+	Pointer *testFeatureImpl
+}
+
+func TestFetchCachesInterfaceFeatureAndRefreshesOnRevision(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+	var calls atomic.Int32
+	factory := func(state string) testFeature {
+		calls.Add(1)
+		return &testFeatureImpl{value: state}
+	}
+
+	first := Fetch(reference, &reference.Cache.Feature, "first", factory)
+	if first == nil || first.Value() != "first" || calls.Load() != 1 {
+		t.Fatalf("unexpected first fetch: value=%v calls=%d", first, calls.Load())
+	}
+	second := Fetch(reference, &reference.Cache.Feature, "second", factory)
+	if second != first || calls.Load() != 1 {
+		t.Fatalf("cache was not reused: value=%v calls=%d", second, calls.Load())
+	}
+
+	external := &testFeatureImpl{value: "external"}
+	reference.Collection().Set(core.TypeOf[testFeature](), external)
+	third := Fetch(reference, &reference.Cache.Feature, "third", factory)
+	if third != external || calls.Load() != 1 {
+		t.Fatalf("revision did not refresh from collection: value=%v calls=%d", third, calls.Load())
+	}
+}
+
+func TestFetchTreatsTypedNilAsMissing(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+	reference.Cache.Feature = (*testFeatureImpl)(nil)
+
+	var calls atomic.Int32
+	value := Fetch(reference, &reference.Cache.Feature, "created", func(state string) testFeature {
+		calls.Add(1)
+		return &testFeatureImpl{value: state}
+	})
+	if value == nil || value.Value() != "created" || calls.Load() != 1 {
+		t.Fatalf("typed nil was not treated as missing: value=%v calls=%d", value, calls.Load())
+	}
+}
+
+func TestFetchReturnsZeroWhenFeatureIsMissingAndFactoryIsNil(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+	if value := Fetch(reference, &reference.Cache.Pointer, "unused", nil); value != nil {
+		t.Fatalf("missing feature returned %v, want nil", value)
+	}
+}
+
+func TestFetchConcurrentFirstCallCreatesOnce(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+	var calls atomic.Int32
+	factory := func(state int) testFeature {
+		calls.Add(1)
+		_ = reference.Collection().Revision()
+		time.Sleep(10 * time.Millisecond)
+		return &testFeatureImpl{value: "created"}
+	}
+
+	const workers = 64
+	var wait sync.WaitGroup
+	wait.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func(worker int) {
+			defer wait.Done()
+			value := Fetch(reference, &reference.Cache.Feature, worker, factory)
+			if value == nil || value.Value() != "created" {
+				t.Errorf("unexpected value: %v", value)
+			}
+		}(worker)
+	}
+	wait.Wait()
+
+	if calls.Load() != 1 {
+		t.Fatalf("factory executed %d times, want 1", calls.Load())
+	}
+}
+
+func TestFetchAllowsFactoryToReadCollection(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+
+	done := make(chan testFeature, 1)
+	go func() {
+		done <- Fetch(reference, &reference.Cache.Feature, "created", func(state string) testFeature {
+			if reference.Collection() == nil {
+				t.Error("factory observed a nil collection")
+			}
+			return &testFeatureImpl{value: state}
+		})
+	}()
+
+	select {
+	case feature := <-done:
+		if feature == nil || feature.Value() != "created" {
+			t.Fatalf("unexpected feature: %v", feature)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Fetch deadlocked while the factory read Collection()")
+	}
+}
+
+func TestFetchDiscardsFactoryResultWhenRevisionChanges(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+
+	factoryStarted := make(chan struct{})
+	releaseFactory := make(chan struct{})
+	done := make(chan testFeature, 1)
+	go func() {
+		done <- Fetch(reference, &reference.Cache.Feature, "factory", func(state string) testFeature {
+			close(factoryStarted)
+			<-releaseFactory
+			return &testFeatureImpl{value: state}
+		})
+	}()
+
+	select {
+	case <-factoryStarted:
+	case <-time.After(time.Second):
+		t.Fatal("factory did not start")
+	}
+
+	external := &testFeatureImpl{value: "external"}
+	reference.Collection().Set(core.TypeOf[testFeature](), external)
+	close(releaseFactory)
+
+	select {
+	case feature := <-done:
+		if feature != external {
+			t.Fatalf("Fetch returned stale factory result %v, want external feature", feature)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Fetch did not retry after the collection revision changed")
+	}
+	if got := reference.Collection().Get(core.TypeOf[testFeature]()); got != external {
+		t.Fatalf("collection feature = %v, want external feature", got)
+	}
+}
+
+func TestFetchRejectsNilArguments(t *testing.T) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+	var cached *testFeatureImpl
+	assertFeaturePanics(t, func() { Fetch[referenceCache, testFeatureImpl, int](nil, cached, 0, nil) })
+	assertFeaturePanics(t, func() { Fetch[referenceCache, testFeatureImpl, int](reference, nil, 0, nil) })
+}
+
+func TestItemFeatureReturnsSnapshots(t *testing.T) {
+	feature := core.New[*ItemFeature]()
+	feature.Items().Set(map[any]any{"key": "value"})
+
+	snapshot := feature.Items().Get()
+	snapshot["key"] = "mutated"
+	if got := feature.Items().Get()["key"]; got != "value" {
+		t.Fatalf("Items() exposed internal map: got %q after caller mutation", got)
+	}
+
+	source := map[any]any{"key": "source"}
+	feature.Ctor_(source)
+	source["key"] = "mutated"
+	if got := feature.Items().Get()["key"]; got != "source" {
+		t.Fatalf("Ctor_ retained the source map: got %q", got)
+	}
+
+	feature.SetItem("single", "entry")
+	if value, ok := feature.GetItem("single"); !ok || value != "entry" {
+		t.Fatalf("GetItem(single) = %v, %v", value, ok)
+	}
+	feature.RemoveItem("single")
+	if _, ok := feature.GetItem("single"); ok {
+		t.Fatal("RemoveItem did not remove the item")
+	}
+
+	var wait sync.WaitGroup
+	for worker := 0; worker < 8; worker++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for i := 0; i < 100; i++ {
+				feature.Items().Set(map[any]any{"key": "value"})
+				_ = feature.Items().Get()
+			}
+		}()
+	}
+	wait.Wait()
+}
+
+func assertFeaturePanics(t *testing.T, action func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected panic")
+		}
+	}()
+	action()
+}
