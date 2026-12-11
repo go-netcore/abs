@@ -11,7 +11,7 @@
 //
 // # Requirements
 //
-// Go 1.21 or later and github.com/go-netcore/core v1.0.2 or a compatible
+// Go 1.21 or later and github.com/go-netcore/core v1.0.4 or a compatible
 // version are required. The module itself does not start an application, host
 // an HTTP server, or provide a dependency injection container.
 //

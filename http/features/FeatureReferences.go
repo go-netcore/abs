@@ -66,8 +66,6 @@ func Fetch[T any, TFeature any, TState any](t *FeatureReferences[T], cached *TFe
 	if cached == nil {
 		panic("feature cache pointer cannot be nil")
 	}
-	featureType := core.TypeOf[TFeature]()
-
 	for {
 		t._locker.RLock()
 		if t._collection == nil {
@@ -85,7 +83,7 @@ func Fetch[T any, TFeature any, TState any](t *FeatureReferences[T], cached *TFe
 		}
 
 		t._fetchLocker.Lock()
-		feature, retry := fetchLocked(t, cached, state, factory, featureType)
+		feature, retry := fetchLocked(t, cached, state, factory)
 		t._fetchLocker.Unlock()
 		if !retry {
 			return feature
@@ -93,7 +91,7 @@ func Fetch[T any, TFeature any, TState any](t *FeatureReferences[T], cached *TFe
 	}
 }
 
-func fetchLocked[T any, TFeature any, TState any](t *FeatureReferences[T], cached *TFeature, state TState, factory func(state TState) TFeature, featureType core.Type) (TFeature, bool) {
+func fetchLocked[T any, TFeature any, TState any](t *FeatureReferences[T], cached *TFeature, state TState, factory func(state TState) TFeature) (TFeature, bool) {
 	t._locker.Lock()
 	if t._collection == nil {
 		t._locker.Unlock()
@@ -116,6 +114,7 @@ func fetchLocked[T any, TFeature any, TState any](t *FeatureReferences[T], cache
 	}
 	t._locker.Unlock()
 
+	featureType := core.TypeOf[TFeature]()
 	if stored := collection.Get(featureType); stored != nil {
 		feature, ok := stored.(TFeature)
 		if !ok {
@@ -150,11 +149,21 @@ func storeFetchedFeature[T any, TFeature any](t *FeatureReferences[T], cached *T
 		return false
 	}
 	if featureType != nil && !isNilValue(feature) {
-		collection.Set(featureType, feature)
+		setFeature(collection, featureType, feature)
 	}
 	*cached = feature
 	t._revision = collection.Revision()
 	return true
+}
+
+func setFeature(collection IFeatureCollection, typ core.Type, feature any) {
+	if setter, ok := collection.(interface {
+		setTrusted(core.Type, any)
+	}); ok {
+		setter.setTrusted(typ, feature)
+		return
+	}
+	collection.Set(typ, feature)
 }
 
 func zero[T any]() T {

@@ -1,11 +1,41 @@
 package header
 
 import (
+	"bytes"
 	"fmt"
 	"strconv"
 	"sync"
 	"testing"
 )
+
+func TestDefaultHeaderFromStoreAndWriteTo(t *testing.T) {
+	headers := NewDefaultHeaderFromStore(map[string][]string{
+		ContentType: {"text/plain"},
+		"X-Test":    {"one", "two"},
+	})
+	if got := headers.Get(ContentType); got != "text/plain" {
+		t.Fatalf("Get(Content-Type) = %q", got)
+	}
+
+	var buffer bytes.Buffer
+	if err := headers.WriteTo(&buffer, nil); err != nil {
+		t.Fatalf("WriteTo() error = %v", err)
+	}
+	wire := buffer.String()
+	for _, want := range []string{"Content-Type: text/plain\r\n", "X-Test: one\r\n", "X-Test: two\r\n"} {
+		if !bytes.Contains([]byte(wire), []byte(want)) {
+			t.Fatalf("WriteTo() = %q, missing %q", wire, want)
+		}
+	}
+
+	buffer.Reset()
+	if err := headers.WriteTo(&buffer, map[string]bool{"X-Test": true}); err != nil {
+		t.Fatalf("WriteTo(exclude) error = %v", err)
+	}
+	if bytes.Contains(buffer.Bytes(), []byte("X-Test")) {
+		t.Fatalf("WriteTo(exclude) retained excluded header: %q", buffer.String())
+	}
+}
 
 func TestDefaultHeaderZeroValueAndSnapshotIsolation(t *testing.T) {
 	var headers DefaultHeader

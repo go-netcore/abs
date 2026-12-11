@@ -55,6 +55,10 @@ func (t *FeatureCollection) Set(typ core.Type, feature any) {
 	if feature != nil && !core.GetType(feature).AssignableTo(typ) {
 		panic("the feature must can assign to the key type")
 	}
+	t.setTrusted(typ, feature)
+}
+
+func (t *FeatureCollection) setTrusted(typ core.Type, feature any) {
 	t._locker.Lock()
 	defer t._locker.Unlock()
 	guid := typ.Guid()

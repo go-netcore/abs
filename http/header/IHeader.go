@@ -149,6 +149,16 @@ func NewDefaultHeader() *DefaultHeader {
 	return &DefaultHeader{_store: make(map[string][]string)}
 }
 
+// NewDefaultHeaderFromStore creates a header collection by taking ownership of
+// the supplied store. The caller must not mutate or retain the map after the
+// call. This is intended for parsers that already built a private dictionary.
+func NewDefaultHeaderFromStore(store map[string][]string) *DefaultHeader {
+	if store == nil {
+		store = make(map[string][]string)
+	}
+	return &DefaultHeader{_store: store}
+}
+
 func (t *DefaultHeader) Ctor() {
 	t._locker.Lock()
 	t._store = make(map[string][]string)
@@ -339,6 +349,35 @@ func (t *DefaultHeader) ToString(exclude map[string]bool) (string, error) {
 		}
 	}
 	return sb.String(), err
+}
+
+// WriteTo writes the header fields in wire format without creating a detached
+// store snapshot or an intermediate string. The caller remains responsible for
+// the terminating CRLF and for serializing the status line.
+func (t *DefaultHeader) WriteTo(w io.Writer, exclude map[string]bool) error {
+	if w == nil {
+		return io.ErrClosedPipe
+	}
+	t._locker.RLock()
+	defer t._locker.RUnlock()
+	for k, vs := range t._store {
+		if ex, ok := exclude[k]; ok && ex {
+			continue
+		}
+		if !lex.IsToken(k) {
+			continue
+		}
+		for _, v := range vs {
+			v = newline.Replace(v)
+			v = textproto.TrimString(v)
+			for _, part := range []string{k, ": ", v, "\r\n"} {
+				if _, err := io.WriteString(w, part); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (t *DefaultHeader) stringProperty(key string) core.Property[[]string] {

@@ -22,6 +22,23 @@
 - `IHttpConnection` 表示底层连接信息。
 - `IHttpContextFactory` 创建上下文，`IHttpApplication` 表示可执行的 HTTP 应用。
 
+## 标准库适配
+
+`IHttpContext.ToStd` 为当前请求返回标准库 `*http.Request` 和
+`IHttpStandardResponse` 适配器，用于复用只接受 `http.ResponseWriter` 和
+`*http.Request` 的组件。返回的请求应保持原请求的方法、URL、Header 和请求体；
+`request.Context()` 是否与 `RequestAborted()` 联动由实现方明确约定。
+
+`ToStd` 只创建适配器，不调用 handler，也不会自动完成框架响应。标准库 handler
+返回后，调用方应执行以下步骤：
+
+1. 检查 `IHttpStandardResponse.Loaded()`；返回 `true` 表示连接已被 Hijack，调用方接管连接，不得再次完成框架响应。
+2. 未 Hijack 时调用 `CommitHeaders()`，将标准库 Header 写回框架响应。
+3. 调用框架响应的 `CompleteAsync()` 完成响应交付。
+
+缺少构造请求或响应适配器所需 Feature 时，实现必须明确失败，不应返回半可用对象。
+适配器与上下文都只在当前请求生命周期内有效。
+
 ## 子包
 
 - [cookie](cookie/README.md)：Cookie 解析、构建和响应写入。

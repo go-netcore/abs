@@ -18,7 +18,7 @@
 ## 使用要求
 
 - Go 1.21 或更高版本。
-- 依赖 `github.com/go-netcore/core v1.0.2` 或兼容版本。
+- 依赖 `github.com/go-netcore/core v1.0.4` 或兼容版本。
 - `abs` 以契约为核心，并提供少量可复用默认实现；不包含应用启动器、HTTP 服务器或依赖注入容器。
 
 ## 安装

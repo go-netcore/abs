@@ -18,7 +18,7 @@ This layer prevents circular dependencies between base components and allows app
 ## Requirements
 
 - Go 1.21 or later.
-- `github.com/go-netcore/core v1.0.2` or a compatible version.
+- `github.com/go-netcore/core v1.0.4` or a compatible version.
 - `abs` centers on contracts and includes a small set of reusable defaults; it does not include an application host, HTTP server, or dependency injection container.
 
 ## Installation

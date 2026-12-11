@@ -22,6 +22,28 @@
 - `IHttpConnection` describes the underlying connection.
 - `IHttpContextFactory` creates contexts and `IHttpApplication` represents an executable HTTP application.
 
+## Standard Library Adapter
+
+`IHttpContext.ToStd` returns a standard-library `*http.Request` and an
+`IHttpStandardResponse` adapter for the current request. It allows components that
+only accept `http.ResponseWriter` and `*http.Request` to be reused. The returned
+request should preserve the original method, URL, headers, and body; whether
+`request.Context()` is linked to `RequestAborted()` is defined by the
+implementation.
+
+`ToStd` only creates the adapters. It does not invoke a handler or complete the
+framework response. After a standard handler returns, callers should:
+
+1. Check `IHttpStandardResponse.Loaded()`. A true value means the connection was
+   hijacked; the caller owns it and must not complete the framework response.
+2. For a non-hijacked response, call `CommitHeaders()` to write staged
+   standard-library headers back to the framework response.
+3. Call the framework response's `CompleteAsync()` to finish delivery.
+
+An implementation must fail explicitly when required request or response features
+are unavailable rather than returning a partially usable adapter. The adapters and
+context are valid only for the lifetime of the current request.
+
 ## Subpackages
 
 - [cookie](cookie/README_EN.md): cookie parsing, building, and response writing.

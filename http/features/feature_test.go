@@ -19,10 +19,6 @@ type testFeatureImpl struct {
 
 func (f *testFeatureImpl) Value() string { return f.value }
 
-type otherFeature struct{}
-
-func (f *otherFeature) Value() string { return "other" }
-
 func TestFeatureCollectionSetGetCloneAndRevision(t *testing.T) {
 	collection := core.New[*FeatureCollection]()
 	original := &testFeatureImpl{value: "original"}
@@ -62,6 +58,48 @@ func TestFeatureCollectionValidation(t *testing.T) {
 		collection.Set(core.TypeOf[testFeature](), struct{}{})
 	})
 	assertFeaturePanics(t, func() { Get[testFeature](nil) })
+}
+
+func TestFeatureOverlayLocalOverrideAndClone(t *testing.T) {
+	base := core.New[*FeatureCollection]()
+	original := &testFeatureImpl{value: "base"}
+	Set[testFeature](original, base)
+
+	overlay := &FeatureOverlay{}
+	overlay.Ctor_(base)
+	if got := Get[testFeature](overlay); got != original {
+		t.Fatalf("overlay base value = %v, want original", got)
+	}
+
+	replacement := &testFeatureImpl{value: "request"}
+	Set[testFeature](replacement, overlay)
+	if got := Get[testFeature](overlay); got != replacement {
+		t.Fatalf("overlay local value = %v, want replacement", got)
+	}
+	if got := Get[testFeature](base); got != original {
+		t.Fatalf("overlay write changed base value: %v", got)
+	}
+	if overlay.Revision() <= base.Revision() {
+		t.Fatalf("overlay revision = %d, want > base revision %d", overlay.Revision(), base.Revision())
+	}
+
+	clone := overlay.Clone()
+	if got := Get[testFeature](clone); got != replacement {
+		t.Fatalf("overlay clone value = %v, want replacement", got)
+	}
+	Set[testFeature](&testFeatureImpl{value: "clone-only"}, overlay)
+	if got := Get[testFeature](clone); got != replacement {
+		t.Fatalf("overlay clone was changed through original: %v", got)
+	}
+
+	overlay.Set(core.TypeOf[testFeature](), nil)
+	if got := overlay.Get(core.TypeOf[testFeature]()); got != nil {
+		t.Fatalf("locally stored nil did not mask base value: %v", got)
+	}
+	overlay.Reset()
+	if overlay.Get(core.TypeOf[testFeature]()) != nil || overlay.Revision() != 0 {
+		t.Fatal("overlay Reset retained state")
+	}
 }
 
 func TestFeatureCollectionConcurrentAccessAndClone(t *testing.T) {
@@ -283,4 +321,14 @@ func assertFeaturePanics(t *testing.T, action func()) {
 		}
 	}()
 	action()
+}
+
+func BenchmarkFetchCacheHit(b *testing.B) {
+	reference := core.New[*FeatureReferences[referenceCache]]()
+	reference.Cache.Feature = &testFeatureImpl{value: "cached"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = Fetch[referenceCache, testFeature, any](reference, &reference.Cache.Feature, nil, nil)
+	}
 }

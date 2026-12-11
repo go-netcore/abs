@@ -15,6 +15,7 @@ package http
 //*
 //***************************************************************************
 
+import "net/http"
 import (
 	"github.com/go-netcore/abs/http/features"
 	"github.com/go-netcore/abs/http/session"
@@ -53,4 +54,21 @@ type IHttpContext interface {
 	WebSocket() websockets.IWebSocketSupervisor
 	// User get identity verification information.
 	User() core.Property[*security.ClaimsPrincipal]
+	// ToStd creates net/http request and response adapters for the current
+	// context. The returned request represents the same HTTP message and body as
+	// the framework request. The returned response forwards ResponseWriter
+	// operations to the framework response.
+	//
+	// ToStd does not invoke a handler and does not complete the framework
+	// response. After a standard handler returns, callers must call
+	// IHttpStandardResponse.CommitHeaders and then complete the framework
+	// response, unless the handler hijacked the connection. A hijacked response
+	// reports Loaded() == true; in that case the caller owns the connection and
+	// must not complete the framework response again.
+	//
+	// Implementations must fail explicitly when the context lacks the features
+	// required to construct the adapters. Whether the standard request's Context
+	// is linked to RequestAborted is implementation-defined and must be documented
+	// by the host.
+	ToStd() (*http.Request, IHttpStandardResponse)
 }
