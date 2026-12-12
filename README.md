@@ -71,7 +71,7 @@ func OK(ctx abshttp.IHttpContext) threading.Task {
 }
 ```
 
-实现类型应满足对应接口的并发和生命周期约束；`abs` 不对具体实现的数据竞争、连接复用或资源释放策略作隐式保证。
+HTTP Feature 契约同时包含连接级 TLS 状态：`IHttpsConnectionFeature.ConnectionState()` 返回握手快照，`ClientCertificates()` 表示对端出示的客户端证书链。实现类型应满足对应接口的并发和生命周期约束；`abs` 不对具体实现的数据竞争、连接复用或资源释放策略作隐式保证。
 
 ## 文档
 

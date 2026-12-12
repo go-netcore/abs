@@ -15,6 +15,7 @@
 - `FeatureReferences[T]`：带缓存、单飞创建和版本失效机制的特性引用。
 - `Fetch` / `Get` / `Set`：泛型辅助函数。
 - HTTP 请求、响应、连接、认证、升级、WebSocket、HTTP/2、日志和静态文件等特性接口。
+- `IHttpsConnectionFeature`：通过 `ConnectionState()` 暴露连接级 TLS 握手快照，通过 `ClientCertificates()` 暴露对端客户端证书链。
 
 特性通常属于单个请求。实现不得在请求结束后继续向同一集合写入，也不应跨请求共享可变特性实例。
 

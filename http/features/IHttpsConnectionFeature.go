@@ -7,8 +7,14 @@ package features
 import "crypto/tls"
 import "github.com/go-netcore/core"
 
-// IHttpsConnectionFeature is TLS information of HTTPS connection.
+// IHttpsConnectionFeature exposes TLS information for an HTTPS connection.
 type IHttpsConnectionFeature interface {
-	// ClientCertificates get or set certificate of HTTPS connection.
+	// ClientCertificates gets or sets the client certificate chain presented by
+	// the peer. Setting a chain replaces the peer certificate view stored in
+	// ConnectionState and clears certificate verification chains.
 	ClientCertificates() core.Property[[]tls.Certificate]
+	// ConnectionState returns a detached snapshot of the completed TLS
+	// handshake, including version, cipher suite, ALPN, SNI, and peer
+	// certificates when available.
+	ConnectionState() tls.ConnectionState
 }

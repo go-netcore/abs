@@ -71,7 +71,7 @@ func OK(ctx abshttp.IHttpContext) threading.Task {
 }
 ```
 
-Implementations must satisfy the concurrency and lifetime rules of their contracts. `abs` does not implicitly guarantee data-race safety, connection reuse, or resource disposal for a concrete implementation.
+HTTP feature contracts also expose connection-level TLS state: `IHttpsConnectionFeature.ConnectionState()` returns a handshake snapshot, and `ClientCertificates()` represents the peer's client certificate chain. Implementations must satisfy the concurrency and lifetime rules of their contracts. `abs` does not implicitly guarantee data-race safety, connection reuse, or resource disposal for a concrete implementation.
 
 ## Documentation
 

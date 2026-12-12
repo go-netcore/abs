@@ -22,6 +22,7 @@
 //	IHttpRequestFeature
 //	IHttpResponseFeature
 //	IHttpConnectionFeature
+//	IHttpsConnectionFeature
 //	IHttpAuthenticationFeature
 //	IHttpUpgradeFeature
 //	IHttpWebSocketFeature

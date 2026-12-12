@@ -26,7 +26,8 @@ type IConfigurationBuilder interface {
 	SetFileLoadExceptionHandler(core.A1[IFileLoadExceptionContext])
 	// GetFileLoadExceptionHandler get a handler for handling file read exceptions
 	GetFileLoadExceptionHandler() core.A1[IFileLoadExceptionContext]
-	// ReloadDelay get or set reload delay time when file changed.
+	// ReloadDelay gets or sets the file-status polling interval. It controls how
+	// often watched files are checked; it is not a debounce delay after a change.
 	ReloadDelay() core.Property[time.Duration]
 	// Build configurator root instance
 	Build() IConfigurationRoot

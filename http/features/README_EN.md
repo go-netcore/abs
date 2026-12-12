@@ -15,6 +15,7 @@
 - `FeatureReferences[T]` provides cached access, single-flight creation, and revision invalidation.
 - `Fetch`, `Get`, and `Set` provide generic helpers.
 - Feature interfaces cover requests, responses, connections, authentication, upgrades, WebSockets, HTTP/2, logging, and static files.
+- `IHttpsConnectionFeature` exposes a connection-level TLS handshake snapshot through `ConnectionState()` and the peer's client certificate chain through `ClientCertificates()`.
 
 Features normally belong to one request. Implementations must not write to a collection after the request ends or share mutable feature instances between requests.
 
